@@ -1,41 +1,143 @@
 package ir.wificall.app
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pDevice
+import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val camera = result[Manifest.permission.CAMERA] == true || has(Manifest.permission.CAMERA)
-        val mic = result[Manifest.permission.RECORD_AUDIO] == true || has(Manifest.permission.RECORD_AUDIO)
-        status.text = if (camera && mic) "مجوزهای دوربین و میکروفون آماده‌اند" else "برای تماس، مجوز دوربین و میکروفون لازم است"
+    private lateinit var manager: WifiP2pManager
+    private var channel: WifiP2pManager.Channel? = null
+    private var receiverRegistered = false
+    private var peers: List<WifiP2pDevice> = emptyList()
+    private var hostMode = false
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
+                    val enabled = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1) == WifiP2pManager.WIFI_P2P_STATE_ENABLED
+                    status.text = if (enabled) "Wi-Fi Direct فعال است" else "لطفاً Wi-Fi را روشن کنید"
+                }
+                WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
+                    if (!hasP2pPermission()) return
+                    manager.requestPeers(channel) { list ->
+                        peers = list.deviceList.toList()
+                        if (peers.isEmpty()) status.text = "دستگاهی پیدا نشد؛ جست‌وجو را دوباره انجام دهید"
+                        else showPeers()
+                    }
+                }
+                WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
+                    if (!hasP2pPermission()) return
+                    manager.requestConnectionInfo(channel) { info ->
+                        if (info.groupFormed) status.text = if (info.isGroupOwner) "گروه محلی آماده است؛ میزبان شبکه" else "به میزبان متصل شدید"
+                        else status.text = "اتصال Wi-Fi Direct برقرار نیست"
+                    }
+                }
+            }
+        }
     }
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hasP2pPermission()) startP2p() else status.text = "مجوز دستگاه‌های نزدیک لازم است"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         status = findViewById(R.id.status)
+        manager = getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
+        channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
+        findViewById<Button>(R.id.host).setOnClickListener { hostMode = true; ensurePermissionsAndStart() }
+        findViewById<Button>(R.id.join).setOnClickListener { hostMode = false; ensurePermissionsAndStart() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
-        findViewById<Button>(R.id.host).setOnClickListener {
-            status.text = "حالت میزبان انتخاب شد؛ مرحله اتصال محلی هنوز در دست توسعه است"
-            requestCallPermissions()
-        }
-        findViewById<Button>(R.id.join).setOnClickListener {
-            status.text = "حالت پیوستن انتخاب شد؛ مرحله کشف دستگاه هنوز در دست توسعه است"
-            requestCallPermissions()
+    }
+
+    private fun ensurePermissionsAndStart() {
+        val missing = requiredPermissions().filterNot(::has)
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray()) else startP2p()
+    }
+
+    private fun startP2p() {
+        registerP2pReceiver()
+        if (!hasP2pPermission()) return
+        if (hostMode) {
+            status.text = "در حال ایجاد گروه Wi-Fi Direct…"
+            manager.createGroup(channel, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { status.text = "گروه ایجاد شد؛ در گوشی دوم «پیوستن» را بزنید" }
+                override fun onFailure(reason: Int) { status.text = "ایجاد گروه ناموفق بود (کد " + reason + "). Wi-Fi را بررسی کنید." }
+            })
+        } else {
+            status.text = "در حال جست‌وجوی گوشی‌های نزدیک…"
+            manager.discoverPeers(channel, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { status.text = "جست‌وجو آغاز شد؛ منتظر فهرست دستگاه‌ها…" }
+                override fun onFailure(reason: Int) { status.text = "جست‌وجو ناموفق بود (کد " + reason + "). Wi-Fi و مجوزها را بررسی کنید." }
+            })
         }
     }
+
+    private fun showPeers() {
+        val labels = peers.map { device -> device.deviceName.ifBlank { "دستگاه اندرویدی" } + " • " + device.statusLabel() }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("انتخاب گوشی برای اتصال").setItems(labels) { _, index -> connectTo(peers[index]) }
+            .setNegativeButton("بستن", null).show()
+    }
+
+    private fun connectTo(device: WifiP2pDevice) {
+        if (!hasP2pPermission()) return
+        val config = WifiP2pConfig().apply { deviceAddress = device.deviceAddress }
+        status.text = "در حال اتصال به " + device.deviceName + "…"
+        manager.connect(channel, config, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() { status.text = "درخواست اتصال ارسال شد؛ منتظر تأیید گوشی مقابل…" }
+            override fun onFailure(reason: Int) { status.text = "اتصال ناموفق بود (کد " + reason + ")" }
+        })
+    }
+
+    private fun WifiP2pDevice.statusLabel(): String = when (status) {
+        WifiP2pDevice.AVAILABLE -> "آماده"
+        WifiP2pDevice.INVITED -> "دعوت‌شده"
+        WifiP2pDevice.CONNECTED -> "متصل"
+        WifiP2pDevice.FAILED -> "ناموفق"
+        else -> "در حال بررسی"
+    }
+
+    private fun registerP2pReceiver() {
+        if (receiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(receiver, filter)
+        receiverRegistered = true
+    }
+
+    private fun requiredPermissions(): List<String> = buildList {
+        add(Manifest.permission.CAMERA)
+        add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        else add(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    private fun requestCallPermissions() = permissionLauncher.launch(requiredPermissions().filterNot(::has).toTypedArray())
     private fun has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-    private fun requestCallPermissions() {
-        val needed = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= 33) needed += Manifest.permission.NEARBY_WIFI_DEVICES
-        else needed += Manifest.permission.ACCESS_FINE_LOCATION
-        permissionLauncher.launch(needed.filterNot(::has).toTypedArray())
+    private fun hasP2pPermission() = if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.NEARBY_WIFI_DEVICES) else has(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    override fun onDestroy() {
+        if (receiverRegistered) { unregisterReceiver(receiver); receiverRegistered = false }
+        super.onDestroy()
     }
 }
