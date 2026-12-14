@@ -6,7 +6,9 @@
   <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="وضعیت: آماده اتصال" android:textColor="#64CCC5" android:textSize="16sp" android:gravity="center" android:padding="20dp" android:layout_marginTop="36dp" android:background="#17394D"/>
   <Button android:id="@+id/host" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ایجاد شبکه محلی (میزبان)" android:layout_marginTop="24dp"/>
   <Button android:id="@+id/join" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="جست‌وجو و اتصال به گوشی دیگر" android:layout_marginTop="12dp"/>
-  <Button android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="بررسی مجوزها" android:layout_marginTop="12dp"/>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="مرحله فعلی: ایجاد گروه و کشف دستگاه با Wi-Fi Direct. انتقال صدا و تصویر در مرحله WebRTC اضافه می‌شود." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="30dp"/>
+  <EditText android:id="@+id/messageInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="پیام آزمایشی برای گوشی مقابل" android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="20dp"/>
+  <Button android:id="@+id/sendMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال پیام از شبکه محلی" android:layout_marginTop="8dp"/>
+  <Button android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="دریافت مجوز دوربین و میکروفون" android:layout_marginTop="12dp"/>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="مرحله فعلی: Wi-Fi Direct و کانال پیام TCP دوطرفه روی شبکه محلی. پیام‌ها فعلاً رمزنگاری نشده‌اند؛ تماس زنده صوتی و تصویری در مرحله WebRTC اضافه می‌شود." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="24dp"/>
  </LinearLayout>
 </ScrollView>
