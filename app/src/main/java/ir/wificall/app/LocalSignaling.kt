@@ -68,7 +68,8 @@ class LocalSignaling(
         client.tcpNoDelay = true
         writer = BufferedWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8))
         send("WIFICALL/1 READY")
-        onStatus("کانال پیام دوطرفه محلی برقرار شد")\n        onConnected()
+        onStatus("کانال پیام دوطرفه محلی برقرار شد")
+        onConnected()
         executor.execute {
             try {
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
