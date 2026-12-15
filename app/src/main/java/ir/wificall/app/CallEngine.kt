@@ -201,16 +201,46 @@ class CallEngine(
         return true
     }
 
-    fun close() {
+    fun setMicrophoneEnabled(enabled: Boolean) {
+        localAudioTrack?.setEnabled(enabled)
+    }
+
+    fun setCameraEnabled(enabled: Boolean) {
+        localVideoTrack?.setEnabled(enabled)
+    }
+
+    fun switchCamera() {
+        val activeCapturer = capturer
+        if (activeCapturer == null) {
+            onStatus("دوربین هنوز آماده نیست")
+            return
+        }
+        activeCapturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(isFrontCamera: Boolean) {
+                onStatus(if (isFrontCamera) "دوربین جلو فعال شد" else "دوربین پشت فعال شد")
+                localRenderer?.setMirror(isFrontCamera)
+            }
+            override fun onCameraSwitchError(errorDescription: String) {
+                onStatus("تعویض دوربین ناموفق بود: $errorDescription")
+            }
+        })
+    }
+
+    /** Ends only the current call; keeps EGL, factory and renderers alive for another call. */
+    fun endCall() {
         try { capturer?.stopCapture() } catch (_: Exception) {}
         capturer?.dispose()
         capturer = null
         surfaceTextureHelper?.dispose()
         surfaceTextureHelper = null
         localVideoTrack?.dispose()
+        localVideoTrack = null
         localAudioTrack?.dispose()
+        localAudioTrack = null
         videoSource?.dispose()
+        videoSource = null
         audioSource?.dispose()
+        audioSource = null
         peer?.close()
         peer?.dispose()
         peer = null
@@ -218,8 +248,14 @@ class CallEngine(
         pendingIceCandidates.clear()
         pendingLocalIceCandidates.clear()
         localDescriptionSent = false
+    }
+
+    fun close() {
+        endCall()
         localRenderer?.release()
         remoteRenderer?.release()
+        localRenderer = null
+        remoteRenderer = null
         factory.dispose()
         egl.release()
     }
