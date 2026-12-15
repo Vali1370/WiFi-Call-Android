@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // The TCP transport reports readiness in the UI; a null engine alone does not mean disconnected.
-    private fun signalingConnectedHint(): Boolean = true
+    private fun signalingConnectedHint(): Boolean = signaling.isConnected
 
     private fun initializeCallEngine() {
         if (callEngine != null) return
