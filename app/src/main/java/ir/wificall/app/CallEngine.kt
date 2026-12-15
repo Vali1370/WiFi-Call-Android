@@ -143,10 +143,10 @@ class CallEngine(
             override fun onDataChannel(channel: DataChannel) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
-                (receiver.track() as? VideoTrack)?.addSink(remoteRenderer)
+                (receiver.track() as? VideoTrack)?.let { track -> remoteRenderer?.let { track.addSink(it) } }
             }
             override fun onTrack(transceiver: RtpTransceiver) {
-                (transceiver.receiver.track() as? VideoTrack)?.addSink(remoteRenderer)
+                (transceiver.receiver.track() as? VideoTrack)?.let { track -> remoteRenderer?.let { track.addSink(it) } }
             }
         }) ?: run {
             onStatus("ساخت اتصال WebRTC ناموفق بود")
