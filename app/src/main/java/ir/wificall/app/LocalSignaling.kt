@@ -29,6 +29,7 @@ class LocalSignaling(
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: BufferedWriter? = null
+    val isConnected: Boolean get() = writer != null
 
     fun startServer() {
         if (!active.compareAndSet(false, true)) return
