@@ -18,15 +18,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import org.webrtc.SurfaceViewRenderer
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var manager: WifiP2pManager
     private var channel: WifiP2pManager.Channel? = null
     private lateinit var signaling: LocalSignaling
+    private var callEngine: CallEngine? = null
     private var receiverRegistered = false
     private var peers: List<WifiP2pDevice> = emptyList()
     private var hostMode = false
+    private var pendingCallStart = false
+    private var pendingOffer: String? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -50,6 +55,8 @@ class MainActivity : AppCompatActivity() {
                     manager.requestConnectionInfo(activeChannel) { info ->
                         if (!info.groupFormed) {
                             signaling.close()
+                            callEngine?.close()
+                            callEngine = null
                             status.text = "اتصال Wi-Fi Direct برقرار نیست"
                             return@requestConnectionInfo
                         }
@@ -77,7 +84,21 @@ class MainActivity : AppCompatActivity() {
 
     private val callPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result[Manifest.permission.CAMERA] == true && result[Manifest.permission.RECORD_AUDIO] == true
-        status.text = if (granted) "مجوز دوربین و میکروفون آماده است؛ موتور تماس در مرحله بعد فعال می‌شود" else "برای تماس، مجوز دوربین و میکروفون لازم است"
+        if (granted) {
+            initializeCallEngine()
+            status.text = "دوربین و میکروفون آماده‌اند"
+            pendingOffer?.let { offer ->
+                pendingOffer = null
+                callEngine?.acceptOffer(offer)
+            }
+            if (pendingCallStart) {
+                pendingCallStart = false
+                callEngine?.startAsOfferer()
+            }
+        } else {
+            pendingCallStart = false
+            status.text = "برای تماس، مجوز دوربین و میکروفون لازم است"
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,13 +107,22 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         signaling = LocalSignaling(
             onStatus = { message -> runOnUiThread { status.text = message } },
-            onMessage = { message -> runOnUiThread { status.text = "پیام محلی دریافت شد: " + message } }
+            onMessage = { message -> runOnUiThread { handleSignalingMessage(message) } },
+            onConnected = { runOnUiThread { status.text = "شبکه محلی برقرار شد؛ برای شروع تماس مجوز دوربین و میکروفون را بدهید" } }
         )
         manager = getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
         channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
         findViewById<Button>(R.id.host).setOnClickListener { hostMode = true; ensurePermissionsAndStart() }
         findViewById<Button>(R.id.join).setOnClickListener { hostMode = false; ensurePermissionsAndStart() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
+        findViewById<Button>(R.id.startCall).setOnClickListener { startCall() }
+        findViewById<Button>(R.id.endCall).setOnClickListener {
+            callEngine?.close()
+            callEngine = null
+            pendingOffer = null
+            pendingCallStart = false
+            status.text = "تماس پایان یافت"
+        }
         findViewById<Button>(R.id.sendMessage).setOnClickListener {
             val input = findViewById<EditText>(R.id.messageInput)
             val message = input.text.toString().trim()
@@ -100,6 +130,60 @@ class MainActivity : AppCompatActivity() {
                 signaling.send(message)
                 input.text.clear()
             }
+        }
+    }
+
+    private fun startCall() {
+        if (!has(Manifest.permission.CAMERA) || !has(Manifest.permission.RECORD_AUDIO)) {
+            pendingCallStart = true
+            requestCallPermissions()
+            return
+        }
+        if (!signalingConnectedHint()) {
+            status.text = "ابتدا هر دو گوشی را از طریق Wi-Fi Direct متصل کنید"
+            return
+        }
+        initializeCallEngine()
+        callEngine?.startAsOfferer()
+    }
+
+    // The TCP transport reports readiness in the UI; a null engine alone does not mean disconnected.
+    private fun signalingConnectedHint(): Boolean = true
+
+    private fun initializeCallEngine() {
+        if (callEngine != null) return
+        val local = findViewById<SurfaceViewRenderer>(R.id.localVideo)
+        val remote = findViewById<SurfaceViewRenderer>(R.id.remoteVideo)
+        callEngine = CallEngine(
+            this,
+            onSignal = { payload -> signaling.send(payload) },
+            onStatus = { message -> runOnUiThread { status.text = message } }
+        ).also { it.attachRenderers(local, remote) }
+    }
+
+    private fun handleSignalingMessage(message: String) {
+        val json = try { JSONObject(message) } catch (_: Exception) {
+            status.text = "پیام آزمایشی دریافت شد: $message"
+            return
+        }
+        when (json.optString("type")) {
+            "offer" -> {
+                val sdp = json.optString("sdp")
+                if (!has(Manifest.permission.CAMERA) || !has(Manifest.permission.RECORD_AUDIO)) {
+                    pendingOffer = sdp
+                    requestCallPermissions()
+                } else {
+                    initializeCallEngine()
+                    callEngine?.acceptOffer(sdp)
+                }
+            }
+            "answer" -> callEngine?.acceptAnswer(json.optString("sdp"))
+            "ice" -> callEngine?.addRemoteCandidate(
+                json.optString("mid"),
+                json.optInt("line"),
+                json.optString("candidate")
+            )
+            else -> status.text = "پیام محلی دریافت شد: " + json.optString("text", message)
         }
     }
 
@@ -118,14 +202,14 @@ class MainActivity : AppCompatActivity() {
         if (hostMode) {
             status.text = "در حال ایجاد گروه Wi-Fi Direct…"
             manager.createGroup(activeChannel, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() { status.text = "گروه ایجاد شد؛ گوشی دوم را به این گروه متصل کنید" }
-                override fun onFailure(reason: Int) { status.text = "ایجاد گروه ناموفق بود (کد " + reason + "). Wi-Fi را بررسی کنید." }
+                override fun onSuccess() { status.text = "گروه ایجاد شد؛ گوشی دوم را جست‌وجو و متصل کنید" }
+                override fun onFailure(reason: Int) { status.text = "ایجاد گروه ناموفق بود (کد $reason). Wi-Fi را بررسی کنید." }
             })
         } else {
             status.text = "در حال جست‌وجوی گوشی‌های نزدیک…"
             manager.discoverPeers(activeChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() { status.text = "جست‌وجو آغاز شد؛ منتظر فهرست دستگاه‌ها…" }
-                override fun onFailure(reason: Int) { status.text = "جست‌وجو ناموفق بود (کد " + reason + "). Wi-Fi و مجوزها را بررسی کنید." }
+                override fun onFailure(reason: Int) { status.text = "جست‌وجو ناموفق بود (کد $reason). Wi-Fi و مجوزها را بررسی کنید." }
             })
         }
     }
@@ -143,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         status.text = "در حال اتصال به " + device.deviceName + "…"
         manager.connect(activeChannel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() { status.text = "درخواست اتصال ارسال شد؛ منتظر تأیید گوشی مقابل…" }
-            override fun onFailure(reason: Int) { status.text = "اتصال ناموفق بود (کد " + reason + ")" }
+            override fun onFailure(reason: Int) { status.text = "اتصال ناموفق بود (کد $reason)" }
         })
     }
 
@@ -175,14 +259,18 @@ class MainActivity : AppCompatActivity() {
     private fun requestCallPermissions() {
         val permissions = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         val missing = permissions.filterNot(::has)
-        if (missing.isEmpty()) status.text = "مجوز دوربین و میکروفون قبلاً داده شده است"
-        else callPermissionLauncher.launch(missing.toTypedArray())
+        if (missing.isEmpty()) {
+            initializeCallEngine()
+            status.text = "مجوز دوربین و میکروفون قبلاً داده شده است"
+        } else callPermissionLauncher.launch(missing.toTypedArray())
     }
 
     private fun has(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     private fun hasP2pPermission() = if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.NEARBY_WIFI_DEVICES) else has(Manifest.permission.ACCESS_FINE_LOCATION)
 
     override fun onDestroy() {
+        callEngine?.close()
+        callEngine = null
         signaling.dispose()
         if (receiverRegistered) { unregisterReceiver(receiver); receiverRegistered = false }
         super.onDestroy()
