@@ -20,8 +20,10 @@ class CallEngine(
     private var peer: PeerConnection? = null
     private var remoteDescriptionReady = false
     private val pendingIceCandidates = mutableListOf<IceCandidate>()
-    private val pendingLocalIceCandidates = mutableListOf<IceCandidate>()
-    private var localDescriptionSent = false
+    private var pendingLocalDescriptionType: String? = null
+    private var localDescriptionReady = false
+    private var iceGatheringComplete = false
+    private var localDescriptionPublished = false
     private var capturer: CameraVideoCapturer? = null
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
@@ -115,13 +117,13 @@ class CallEngine(
     fun startAsOfferer() {
         if (!ensurePeer()) return
         val connection = peer ?: return
-        localDescriptionSent = false
+        prepareLocalDescription("offer")
         connection.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
                 connection.setLocalDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
-                        publishLocalDescription("offer", description.description)
-                        onStatus("درخواست تماس ارسال شد؛ منتظر پاسخ گوشی مقابل…")
+                        markLocalDescriptionReady()
+                        onStatus("پیشنهاد تماس ثبت شد؛ در حال تکمیل مسیرهای شبکه…")
                     }
                     override fun onSetFailure(error: String) { onStatus("ثبت پیشنهاد تماس ناموفق بود: $error") }
                 }, description)
@@ -133,7 +135,7 @@ class CallEngine(
     fun acceptOffer(sdp: String) {
         if (!ensurePeer()) return
         val connection = peer ?: return
-        localDescriptionSent = false
+        prepareLocalDescription("answer")
         connection.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
                 remoteDescriptionReady = true
@@ -142,8 +144,8 @@ class CallEngine(
                     override fun onCreateSuccess(description: SessionDescription) {
                         connection.setLocalDescription(object : SimpleSdpObserver() {
                             override fun onSetSuccess() {
-                                publishLocalDescription("answer", description.description)
-                                onStatus("پاسخ تماس ارسال شد؛ در حال برقراری رسانه…")
+                                markLocalDescriptionReady()
+                                onStatus("پاسخ تماس ثبت شد؛ در حال تکمیل مسیرهای شبکه…")
                             }
                             override fun onSetFailure(error: String) { onStatus("ثبت پاسخ تماس ناموفق بود: $error") }
                         }, description)
@@ -167,18 +169,34 @@ class CallEngine(
     }
 
     @Synchronized
-    private fun publishLocalDescription(type: String, sdp: String) {
-        onSignal("""{"type":${JSONObjectEscaper.quote(type)},"sdp":${JSONObjectEscaper.quote(sdp)}}""")
-        localDescriptionSent = true
-        pendingLocalIceCandidates.forEach { sendLocalCandidate(it) }
-        pendingLocalIceCandidates.clear()
+    private fun prepareLocalDescription(type: String) {
+        pendingLocalDescriptionType = type
+        localDescriptionReady = false
+        iceGatheringComplete = false
+        localDescriptionPublished = false
     }
 
     @Synchronized
-    private fun sendLocalCandidate(candidate: IceCandidate) {
-        onSignal(
-            """{"type":"ice","mid":${JSONObjectEscaper.quote(candidate.sdpMid ?: "")},"line":${candidate.sdpMLineIndex},"candidate":${JSONObjectEscaper.quote(candidate.sdp)}}"""
-        )
+    private fun markLocalDescriptionReady() {
+        localDescriptionReady = true
+        publishGatheredLocalDescriptionIfReady()
+    }
+
+    @Synchronized
+    private fun publishGatheredLocalDescriptionIfReady() {
+        val type = pendingLocalDescriptionType ?: return
+        if (!localDescriptionReady || !iceGatheringComplete || localDescriptionPublished) return
+        val completeSdp = peer?.localDescription?.description
+        if (completeSdp.isNullOrBlank()) {
+            onStatus("خطا: SDP نهایی پس از جمع‌آوری مسیرهای شبکه خالی است")
+            return
+        }
+        // Send the final SDP only after ICE gathering completes. This embeds all
+        // host candidates in the SDP and avoids a race between SDP and trickle ICE.
+        localDescriptionPublished = true
+        pendingLocalDescriptionType = null
+        onSignal("""{"type":${JSONObjectEscaper.quote(type)},"sdp":${JSONObjectEscaper.quote(completeSdp)}}""")
+        onStatus("SDP نهایی همراه با مسیرهای شبکه ارسال شد؛ تعداد مسیرهای محلی=$localIceCandidateCount")
     }
     @Synchronized
     fun addRemoteCandidate(mid: String?, lineIndex: Int, candidate: String) {
@@ -282,12 +300,16 @@ class CallEngine(
             }
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
                 onStatus("جمع‌آوری مسیرهای شبکه: ${state.name}؛ نامزدهای محلی=$localIceCandidateCount")
+                if (state == PeerConnection.IceGatheringState.COMPLETE) {
+                    synchronized(this@CallEngine) {
+                        iceGatheringComplete = true
+                        publishGatheredLocalDescriptionIfReady()
+                    }
+                }
             }
             override fun onIceCandidate(candidate: IceCandidate) {
                 synchronized(this@CallEngine) {
                     localIceCandidateCount++
-                    if (localDescriptionSent) sendLocalCandidate(candidate)
-                    else pendingLocalIceCandidates.add(candidate)
                     val candidateType = Regex(""" typ (host|srflx|relay)""").find(candidate.sdp)?.groupValues?.getOrNull(1) ?: "unknown"
                     onStatus("مسیر شبکه محلی پیدا شد: نوع $candidateType؛ تعداد=$localIceCandidateCount")
                 }
@@ -370,8 +392,10 @@ class CallEngine(
         peer = null
         remoteDescriptionReady = false
         pendingIceCandidates.clear()
-        pendingLocalIceCandidates.clear()
-        localDescriptionSent = false
+        pendingLocalDescriptionType = null
+        localDescriptionReady = false
+        iceGatheringComplete = false
+        localDescriptionPublished = false
     }
 
     fun close() {
