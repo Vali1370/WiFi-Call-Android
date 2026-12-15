@@ -178,7 +178,7 @@ class MainActivity : AppCompatActivity() {
             status.text = "نشانی IP گوشی میزبان را وارد کنید"
             return
         }
-        if (!address.matches(Regex("""^(\\d{1,3}\\.){3}\\d{1,3}$"""))) {
+        if (!address.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$"""))) {
             status.text = "نشانی باید به شکل IPv4 باشد؛ نمونه: 192.168.43.1"
             return
         }
