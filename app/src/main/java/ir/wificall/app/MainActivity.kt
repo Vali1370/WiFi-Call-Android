@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (pendingCallStart) {
                 pendingCallStart = false
-                callEngine?.startAsOfferer()
+                beginCallIfAllowed()
             }
         } else {
             pendingCallStart = false
@@ -185,13 +185,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startCall() {
+        if (!signalingConnectedHint()) {
+            status.text = "ابتدا هر دو گوشی را از طریق Wi-Fi Direct یا هات‌اسپات به یک شبکه محلی متصل کنید"
+            return
+        }
+        if (!signaling.isCallInitiator) {
+            status.text = "گوشی میزبان تماس را آغاز می‌کند؛ منتظر تماس ورودی بمانید"
+            return
+        }
         if (!has(Manifest.permission.CAMERA) || !has(Manifest.permission.RECORD_AUDIO)) {
             pendingCallStart = true
             requestCallPermissions()
             return
         }
-        if (!signalingConnectedHint()) {
-            status.text = "ابتدا هر دو گوشی را از طریق Wi-Fi Direct یا هات‌اسپات به یک شبکه محلی متصل کنید"
+        beginCallIfAllowed()
+    }
+
+    private fun beginCallIfAllowed() {
+        if (!signaling.isConnected) {
+            status.text = "ارتباط امن قطع شده است؛ ابتدا دوباره متصل شوید"
+            return
+        }
+        if (!signaling.isCallInitiator) {
+            status.text = "گوشی میزبان تماس را آغاز می‌کند؛ منتظر تماس ورودی بمانید"
             return
         }
         initializeCallEngine()
