@@ -1,0 +1,189 @@
+package ir.wificall.app
+
+import android.content.Context
+import org.webrtc.*
+
+/**
+ * Offline WebRTC media engine. ICE servers are intentionally empty: peers exchange
+ * host candidates over the existing Wi-Fi Direct TCP signaling channel.
+ */
+class CallEngine(
+    context: Context,
+    private val onSignal: (String) -> Unit,
+    private val onStatus: (String) -> Unit
+) {
+    private val egl = EglBase.create()
+    private val factory: PeerConnectionFactory
+    private var peer: PeerConnection? = null
+    private var capturer: CameraVideoCapturer? = null
+    private var surfaceTextureHelper: SurfaceTextureHelper? = null
+    private var videoSource: VideoSource? = null
+    private var audioSource: AudioSource? = null
+    private var localVideoTrack: VideoTrack? = null
+    private var localAudioTrack: AudioTrack? = null
+    private var localRenderer: SurfaceViewRenderer? = null
+    private var remoteRenderer: SurfaceViewRenderer? = null
+    private val appContext = context.applicationContext
+
+    init {
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
+        )
+        val encoder = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        factory = PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(encoder)
+            .setVideoDecoderFactory(decoder)
+            .createPeerConnectionFactory()
+    }
+
+    fun attachRenderers(local: SurfaceViewRenderer, remote: SurfaceViewRenderer) {
+        localRenderer = local
+        remoteRenderer = remote
+        local.init(egl.eglBaseContext, null)
+        remote.init(egl.eglBaseContext, null)
+        local.setMirror(true)
+        remote.setMirror(false)
+        local.setEnableHardwareScaler(true)
+        remote.setEnableHardwareScaler(true)
+    }
+
+    fun startAsOfferer() {
+        if (!ensurePeer()) return
+        val connection = peer ?: return
+        connection.createOffer(object : SimpleSdpObserver() {
+            override fun onCreateSuccess(description: SessionDescription) {
+                connection.setLocalDescription(SimpleSdpObserver(), description)
+                onSignal("""{"type":"offer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
+                onStatus("درخواست تماس ارسال شد؛ منتظر پاسخ گوشی مقابل…")
+            }
+            override fun onCreateFailure(error: String) { onStatus("ساخت پیشنهاد تماس ناموفق بود: $error") }
+        }, MediaConstraints())
+    }
+
+    fun acceptOffer(sdp: String) {
+        if (!ensurePeer()) return
+        val connection = peer ?: return
+        connection.setRemoteDescription(object : SimpleSdpObserver() {
+            override fun onSetSuccess() {
+                connection.createAnswer(object : SimpleSdpObserver() {
+                    override fun onCreateSuccess(description: SessionDescription) {
+                        connection.setLocalDescription(SimpleSdpObserver(), description)
+                        onSignal("""{"type":"answer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
+                        onStatus("پاسخ تماس ارسال شد؛ در حال برقراری رسانه…")
+                    }
+                    override fun onCreateFailure(error: String) { onStatus("ساخت پاسخ تماس ناموفق بود: $error") }
+                }, MediaConstraints())
+            }
+            override fun onSetFailure(error: String) { onStatus("پذیرش پیشنهاد تماس ناموفق بود: $error") }
+        }, SessionDescription(SessionDescription.Type.OFFER, sdp))
+    }
+
+    fun acceptAnswer(sdp: String) {
+        peer?.setRemoteDescription(object : SimpleSdpObserver() {
+            override fun onSetSuccess() { onStatus("پاسخ دریافت شد؛ در حال اتصال صوت و تصویر…") }
+            override fun onSetFailure(error: String) { onStatus("ثبت پاسخ تماس ناموفق بود: $error") }
+        }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
+    }
+
+    fun addRemoteCandidate(mid: String?, lineIndex: Int, candidate: String) {
+        peer?.addIceCandidate(IceCandidate(mid, lineIndex, candidate))
+    }
+
+    private fun ensurePeer(): Boolean {
+        if (peer != null) return true
+        val audioConstraints = MediaConstraints()
+        audioSource = factory.createAudioSource(audioConstraints)
+        localAudioTrack = factory.createAudioTrack("wificall_audio", audioSource)
+        val videoConstraints = MediaConstraints()
+        videoSource = factory.createVideoSource(false)
+        val enumerator = Camera2Enumerator(appContext)
+        val cameraName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
+            ?: enumerator.deviceNames.firstOrNull()
+        if (cameraName == null) {
+            onStatus("دوربین سازگار پیدا نشد")
+            return false
+        }
+        capturer = enumerator.createCapturer(cameraName, null)
+        val helper = SurfaceTextureHelper.create("WiFiCallCamera", egl.eglBaseContext)
+        surfaceTextureHelper = helper
+        capturer?.initialize(helper, appContext, videoSource!!.capturerObserver)
+        try {
+            capturer?.startCapture(640, 480, 20)
+        } catch (error: Exception) {
+            onStatus("راه‌اندازی دوربین ناموفق بود: ${error.message}")
+            return false
+        }
+        localVideoTrack = factory.createVideoTrack("wificall_video", videoSource)
+        localRenderer?.let { localVideoTrack?.addSink(it) }
+
+        // No public STUN/TURN server: this app is designed for a direct local Wi-Fi network.
+        val config = PeerConnection.RTCConfiguration(emptyList())
+        config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
+            override fun onSignalingChange(state: PeerConnection.SignalingState) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                onStatus(when (state) {
+                    PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> "تماس صوتی/تصویری برقرار شد"
+                    PeerConnection.IceConnectionState.DISCONNECTED -> "ارتباط رسانه‌ای ناپایدار است"
+                    PeerConnection.IceConnectionState.FAILED -> "اتصال رسانه‌ای ناموفق بود؛ Wi-Fi را بررسی کنید"
+                    else -> "در حال اتصال رسانه‌ها…"
+                })
+            }
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
+            override fun onIceCandidate(candidate: IceCandidate) {
+                onSignal(
+                    """{"type":"ice","mid":${JSONObjectEscaper.quote(candidate.sdpMid ?: "")},"line":${candidate.sdpMLineIndex},"candidate":${JSONObjectEscaper.quote(candidate.sdp)}}"""
+                )
+            }
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
+            override fun onAddStream(stream: MediaStream) {}
+            override fun onRemoveStream(stream: MediaStream) {}
+            override fun onDataChannel(channel: DataChannel) {}
+            override fun onRenegotiationNeeded() {}
+            override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
+                (receiver.track() as? VideoTrack)?.addSink(remoteRenderer)
+            }
+            override fun onTrack(transceiver: RtpTransceiver) {
+                (transceiver.receiver.track() as? VideoTrack)?.addSink(remoteRenderer)
+            }
+        }) ?: run {
+            onStatus("ساخت اتصال WebRTC ناموفق بود")
+            return false
+        }
+        peer?.addTrack(localAudioTrack, listOf("wificall_stream"))
+        peer?.addTrack(localVideoTrack, listOf("wificall_stream"))
+        return true
+    }
+
+    fun close() {
+        try { capturer?.stopCapture() } catch (_: Exception) {}
+        capturer?.dispose()
+        capturer = null
+        surfaceTextureHelper?.dispose()
+        surfaceTextureHelper = null
+        localVideoTrack?.dispose()
+        localAudioTrack?.dispose()
+        videoSource?.dispose()
+        audioSource?.dispose()
+        peer?.close()
+        peer?.dispose()
+        peer = null
+        localRenderer?.release()
+        remoteRenderer?.release()
+        factory.dispose()
+        egl.release()
+    }
+}
+
+open class SimpleSdpObserver : SdpObserver {
+    override fun onCreateSuccess(description: SessionDescription) {}
+    override fun onSetSuccess() {}
+    override fun onCreateFailure(error: String) {}
+    override fun onSetFailure(error: String) {}
+}
+
+private object JSONObjectEscaper {
+    fun quote(value: String): String = org.json.JSONObject.quote(value)
+}
