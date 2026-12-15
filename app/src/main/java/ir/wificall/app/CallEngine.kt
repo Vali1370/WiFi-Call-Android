@@ -144,7 +144,8 @@ class CallEngine(
         val cameraName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
             ?: enumerator.deviceNames.firstOrNull()
         if (cameraName == null) {
-            onStatus("دوربین سازگار پیدا نشد")
+            endCall()
+            onStatus("دوربین سازگار پیدا نشد؛ منابع تماس آزاد شدند")
             return false
         }
         capturer = enumerator.createCapturer(cameraName, null)
@@ -154,6 +155,7 @@ class CallEngine(
         try {
             capturer?.startCapture(640, 480, 20)
         } catch (error: Exception) {
+            endCall()
             onStatus("راه‌اندازی دوربین ناموفق بود: ${error.message}")
             return false
         }
@@ -193,7 +195,8 @@ class CallEngine(
                 (transceiver.receiver.track() as? VideoTrack)?.let { track -> remoteRenderer?.let { track.addSink(it) } }
             }
         }) ?: run {
-            onStatus("ساخت اتصال WebRTC ناموفق بود")
+            endCall()
+            onStatus("ساخت اتصال WebRTC ناموفق بود؛ منابع تماس آزاد شدند")
             return false
         }
         peer?.addTrack(localAudioTrack, listOf("wificall_stream"))
