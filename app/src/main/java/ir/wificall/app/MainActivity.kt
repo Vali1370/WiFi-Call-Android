@@ -162,7 +162,7 @@ class MainActivity : AppCompatActivity() {
             Collections.list(NetworkInterface.getNetworkInterfaces())
                 .flatMap { network -> Collections.list(network.inetAddresses) }
                 .filterIsInstance<Inet4Address>()
-                .filter { !it.isLoopbackAddress && it.hostAddress != null }
+                .filter { !it.isLoopbackAddress && it.isSiteLocalAddress && it.hostAddress != null }
                 .mapNotNull { it.hostAddress }
                 .distinct()
         } catch (_: Exception) { emptyList() }
