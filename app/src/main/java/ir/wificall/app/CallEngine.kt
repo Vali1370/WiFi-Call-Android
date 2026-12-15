@@ -28,21 +28,21 @@ class CallEngine(
     private var audioSource: AudioSource? = null
     private var localVideoTrack: VideoTrack? = null
     private var localAudioTrack: AudioTrack? = null
-    private var localRenderer: SurfaceViewRenderer? = null
-    private var remoteRenderer: SurfaceViewRenderer? = null
+    private var localRenderer: TextureViewRenderer? = null
+    private var remoteRenderer: TextureViewRenderer? = null
     private val localFrameSeen = AtomicBoolean(false)
     private val remoteFrameSeen = AtomicBoolean(false)
     private var remoteVideoTrack: VideoTrack? = null
     private val localFrameSink = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
             localRenderer?.onFrame(frame)
-            if (localFrameSeen.compareAndSet(false, true)) onStatus("فریم واقعی دوربین به نمایشگر محلی رسید")
+            if (localFrameSeen.compareAndSet(false, true)) onStatus("فریم دوربین به Renderer محلی تحویل شد؛ منتظر رندر روی صفحه…")
         }
     }
     private val remoteFrameSink = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
             remoteRenderer?.onFrame(frame)
-            if (remoteFrameSeen.compareAndSet(false, true)) onStatus("اولین فریم تصویر گوشی مقابل دریافت و نمایش داده شد")
+            if (remoteFrameSeen.compareAndSet(false, true)) onStatus("فریم ویدئویی گوشی مقابل به Renderer تحویل شد؛ منتظر رندر روی صفحه…")
         }
     }
     private val appContext = context.applicationContext
@@ -60,11 +60,27 @@ class CallEngine(
             .createPeerConnectionFactory()
     }
 
-    fun attachRenderers(local: SurfaceViewRenderer, remote: SurfaceViewRenderer) {
+    fun attachRenderers(local: TextureViewRenderer, remote: TextureViewRenderer) {
         localRenderer = local
         remoteRenderer = remote
-        local.init(egl.eglBaseContext, null)
-        remote.init(egl.eglBaseContext, null)
+        local.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
+            override fun onFirstFrameRendered() {
+                onStatus("تصویر دوربین خودتان واقعاً روی صفحه رندر شد")
+            }
+            override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+                onStatus("وضوح تصویر محلی: ${videoWidth}×${videoHeight}")
+            }
+            override fun onFrameDropped() {}
+        })
+        remote.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
+            override fun onFirstFrameRendered() {
+                onStatus("تصویر گوشی مقابل واقعاً روی صفحه رندر شد")
+            }
+            override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+                onStatus("وضوح تصویر دریافتی: ${videoWidth}×${videoHeight}")
+            }
+            override fun onFrameDropped() {}
+        })
         local.setMirror(true)
         remote.setMirror(false)
         local.setEnableHardwareScaler(true)
