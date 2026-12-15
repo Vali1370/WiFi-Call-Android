@@ -32,6 +32,8 @@ class CallEngine(
     private var remoteRenderer: SurfaceViewRenderer? = null
     private val localFrameSeen = AtomicBoolean(false)
     private val remoteFrameSeen = AtomicBoolean(false)
+    @Volatile private var localIceCandidateCount = 0
+    @Volatile private var remoteIceCandidateCount = 0
     private var remoteVideoTrack: VideoTrack? = null
     private val localFrameSink = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
@@ -181,20 +183,36 @@ class CallEngine(
     @Synchronized
     fun addRemoteCandidate(mid: String?, lineIndex: Int, candidate: String) {
         val ice = IceCandidate(mid, lineIndex, candidate)
-        if (remoteDescriptionReady) peer?.addIceCandidate(ice) else pendingIceCandidates.add(ice)
+        if (remoteDescriptionReady) {
+            val accepted = peer?.addIceCandidate(ice) == true
+            if (accepted) remoteIceCandidateCount++
+            onStatus("نامزد شبکه گوشی مقابل: ${if (accepted) "پذیرفته شد" else "رد شد"}؛ تعداد پذیرفته‌شده: $remoteIceCandidateCount")
+        } else {
+            pendingIceCandidates.add(ice)
+            onStatus("نامزد شبکه گوشی مقابل دریافت شد و در صف انتظار پاسخ SDP قرار گرفت: ${pendingIceCandidates.size}")
+        }
     }
 
     @Synchronized
     private fun flushPendingIce() {
         val connection = peer ?: return
-        pendingIceCandidates.forEach { connection.addIceCandidate(it) }
+        var acceptedCount = 0
+        var rejectedCount = 0
+        pendingIceCandidates.forEach {
+            if (connection.addIceCandidate(it)) acceptedCount++ else rejectedCount++
+        }
+        remoteIceCandidateCount += acceptedCount
+        val total = pendingIceCandidates.size
         pendingIceCandidates.clear()
+        if (total > 0) onStatus("بررسی نامزدهای شبکه گوشی مقابل: $acceptedCount پذیرفته، $rejectedCount ردشده از $total")
     }
 
     private fun ensurePeer(): Boolean {
         if (peer != null) return true
         localFrameSeen.set(false)
         remoteFrameSeen.set(false)
+        localIceCandidateCount = 0
+        remoteIceCandidateCount = 0
         remoteVideoTrack = null
         val audioConstraints = MediaConstraints()
         audioSource = factory.createAudioSource(audioConstraints)
@@ -249,19 +267,29 @@ class CallEngine(
         peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                val detail = "ICE=${state.name}؛ نامزدهای محلی=$localIceCandidateCount؛ نامزدهای پذیرفته‌شده مقابل=$remoteIceCandidateCount"
                 onStatus(when (state) {
-                    PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> "تماس صوتی/تصویری برقرار شد"
-                    PeerConnection.IceConnectionState.DISCONNECTED -> "ارتباط رسانه‌ای ناپایدار است"
-                    PeerConnection.IceConnectionState.FAILED -> "اتصال رسانه‌ای ناموفق بود؛ Wi-Fi را بررسی کنید"
-                    else -> "در حال اتصال رسانه‌ها…"
+                    PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> "تماس رسانه‌ای برقرار شد؛ $detail"
+                    PeerConnection.IceConnectionState.DISCONNECTED -> "ارتباط رسانه‌ای ناپایدار است؛ $detail"
+                    PeerConnection.IceConnectionState.FAILED -> "اتصال رسانه‌ای شکست خورد؛ $detail"
+                    PeerConnection.IceConnectionState.CHECKING -> "در حال آزمایش مسیر شبکه؛ $detail"
+                    PeerConnection.IceConnectionState.NEW -> "ICE ایجاد شد؛ منتظر نامزدهای شبکه؛ $detail"
+                    else -> "وضعیت اتصال رسانه: $detail"
                 })
             }
-            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {
+                onStatus("دریافت بسته‌های ICE از سمت مقابل: ${if (receiving) "فعال" else "غیرفعال"}")
+            }
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+                onStatus("جمع‌آوری مسیرهای شبکه: ${state.name}؛ نامزدهای محلی=$localIceCandidateCount")
+            }
             override fun onIceCandidate(candidate: IceCandidate) {
                 synchronized(this@CallEngine) {
+                    localIceCandidateCount++
                     if (localDescriptionSent) sendLocalCandidate(candidate)
                     else pendingLocalIceCandidates.add(candidate)
+                    val candidateType = Regex(""" typ (host|srflx|relay)""").find(candidate.sdp)?.groupValues?.getOrNull(1) ?: "unknown"
+                    onStatus("مسیر شبکه محلی پیدا شد: نوع $candidateType؛ تعداد=$localIceCandidateCount")
                 }
             }
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
