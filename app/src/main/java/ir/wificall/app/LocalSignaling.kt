@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class LocalSignaling(
     private val onStatus: (String) -> Unit,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    private val onConnected: () -> Unit = {}
 ) {
     companion object {
         const val PORT = 8988
@@ -67,7 +68,7 @@ class LocalSignaling(
         client.tcpNoDelay = true
         writer = BufferedWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8))
         send("WIFICALL/1 READY")
-        onStatus("کانال پیام دوطرفه محلی برقرار شد")
+        onStatus("کانال پیام دوطرفه محلی برقرار شد")\n        onConnected()
         executor.execute {
             try {
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
