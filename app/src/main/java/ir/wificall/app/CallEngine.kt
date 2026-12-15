@@ -28,8 +28,8 @@ class CallEngine(
     private var audioSource: AudioSource? = null
     private var localVideoTrack: VideoTrack? = null
     private var localAudioTrack: AudioTrack? = null
-    private var localRenderer: TextureViewRenderer? = null
-    private var remoteRenderer: TextureViewRenderer? = null
+    private var localRenderer: SurfaceViewRenderer? = null
+    private var remoteRenderer: SurfaceViewRenderer? = null
     private val localFrameSeen = AtomicBoolean(false)
     private val remoteFrameSeen = AtomicBoolean(false)
     private var remoteVideoTrack: VideoTrack? = null
@@ -60,7 +60,7 @@ class CallEngine(
             .createPeerConnectionFactory()
     }
 
-    fun attachRenderers(local: TextureViewRenderer, remote: TextureViewRenderer) {
+    fun attachRenderers(local: SurfaceViewRenderer, remote: SurfaceViewRenderer) {
         localRenderer = local
         remoteRenderer = remote
         local.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
@@ -70,7 +70,6 @@ class CallEngine(
             override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
                 onStatus("وضوح تصویر محلی: ${videoWidth}×${videoHeight}")
             }
-            override fun onFrameDropped() {}
         })
         remote.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
             override fun onFirstFrameRendered() {
