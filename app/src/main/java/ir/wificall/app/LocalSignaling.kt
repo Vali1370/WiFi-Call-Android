@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -42,7 +43,10 @@ class LocalSignaling(
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: BufferedWriter? = null
-    @Volatile private var encryptionKey: ByteArray? = null
+    @Volatile private var sendEncryptionKey: ByteArray? = null
+    @Volatile private var receiveEncryptionKey: ByteArray? = null
+    private var sendSequence = 0L
+    private var receiveSequence = 0L
     @Volatile private var authenticated = false
     val isConnected: Boolean get() = active.get() && authenticated &&
         socket?.let { it.isConnected && !it.isClosed } == true && writer != null
@@ -116,9 +120,12 @@ class LocalSignaling(
         } finally {
             spec.clearPassword()
         }
-        val aesKey = MessageDigest.getInstance("SHA-256").digest(rootKey + "WIFICALL AES".toByteArray())
+        val serverToClientKey = MessageDigest.getInstance("SHA-256").digest(rootKey + "WIFICALL SERVER TO CLIENT".toByteArray())
+        val clientToServerKey = MessageDigest.getInstance("SHA-256").digest(rootKey + "WIFICALL CLIENT TO SERVER".toByteArray())
         val authKey = MessageDigest.getInstance("SHA-256").digest(rootKey + "WIFICALL AUTH".toByteArray())
         rootKey.fill(0)
+        val sendKey = if (isServer) serverToClientKey else clientToServerKey
+        val receiveKey = if (isServer) clientToServerKey else serverToClientKey
         val expectedRole = if (isServer) "client" else "server"
         val localRole = if (isServer) "server" else "client"
 
@@ -134,7 +141,10 @@ class LocalSignaling(
         val expectedProof = authenticationProof(authKey, expectedRole, serverNonce, clientNonce)
         require(MessageDigest.isEqual(remoteProof, expectedProof)) { "کد جفت‌سازی اشتباه است یا دستگاه معتبر نیست" }
 
-        encryptionKey = aesKey
+        sendEncryptionKey = sendKey
+        receiveEncryptionKey = receiveKey
+        sendSequence = 0L
+        receiveSequence = 0L
         authenticated = true
         client.soTimeout = 0
         writer = output
@@ -145,7 +155,9 @@ class LocalSignaling(
         try {
             while (active.get()) {
                 val line = input.readLine() ?: break
-                val plaintext = decryptLine(line, aesKey)
+                val key = receiveEncryptionKey ?: throw IllegalStateException("کلید دریافت امن موجود نیست")
+                val plaintext = decryptLine(line, key, receiveSequence)
+                receiveSequence++
                 if (plaintext != "WIFICALL/2 SECURE") onMessage(plaintext)
             }
             if (active.get()) onStatus("ارتباط امن محلی قطع شد")
@@ -171,27 +183,34 @@ class LocalSignaling(
         return mac.doFinal()
     }
 
-    private fun encryptLine(message: String, key: ByteArray): String {
+    private fun encryptLine(message: String, key: ByteArray, sequence: Long): String {
+        require(sequence >= 0) { "شماره بسته نامعتبر است" }
+        val sequenceBytes = ByteBuffer.allocate(8).putLong(sequence).array()
         val iv = ByteArray(12).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        cipher.updateAAD("WIFICALL/2|".toByteArray() + sequenceBytes)
         val encrypted = cipher.doFinal(message.toByteArray(Charsets.UTF_8))
-        return Base64.getEncoder().encodeToString(iv + encrypted)
+        return Base64.getEncoder().encodeToString(sequenceBytes + iv + encrypted)
     }
 
-    private fun decryptLine(line: String, key: ByteArray): String {
+    private fun decryptLine(line: String, key: ByteArray, expectedSequence: Long): String {
         val packet = Base64.getDecoder().decode(line)
-        require(packet.size > 28) { "بسته رمزنگاری‌شده نامعتبر است" }
-        val iv = packet.copyOfRange(0, 12)
+        require(packet.size > 36) { "بسته رمزنگاری‌شده نامعتبر است" }
+        val sequenceBytes = packet.copyOfRange(0, 8)
+        val sequence = ByteBuffer.wrap(sequenceBytes).long
+        require(sequence == expectedSequence) { "ترتیب بسته امن نامعتبر است؛ بسته تکراری یا جابه‌جا شده رد شد" }
+        val iv = packet.copyOfRange(8, 20)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(packet.copyOfRange(12, packet.size)), Charsets.UTF_8)
+        cipher.updateAAD("WIFICALL/2|".toByteArray() + sequenceBytes)
+        return String(cipher.doFinal(packet.copyOfRange(20, packet.size)), Charsets.UTF_8)
     }
 
     fun send(message: String) {
         if (message.isBlank()) return
         val output = writer
-        val key = encryptionKey
+        val key = sendEncryptionKey
         val sendingSocket = socket
         if (!isConnected || output == null || key == null) {
             onStatus("ابتدا اتصال امن را برقرار کنید")
@@ -201,9 +220,11 @@ class LocalSignaling(
             try {
                 if (!isConnected || socket !== sendingSocket || writer !== output) return@execute
                 synchronized(output) {
-                    output.write(encryptLine(message.replace("\n", " ").replace("\r", " "), key))
+                    val sequence = sendSequence
+                    output.write(encryptLine(message.replace("\n", " ").replace("\r", " "), key, sequence))
                     output.newLine()
                     output.flush()
+                    sendSequence++
                 }
             } catch (error: Exception) {
                 onStatus("ارسال امن پیام ناموفق بود: " + (error.message ?: "خطای شبکه"))
@@ -215,8 +236,12 @@ class LocalSignaling(
     fun close() {
         active.set(false)
         authenticated = false
-        encryptionKey?.fill(0)
-        encryptionKey = null
+        sendEncryptionKey?.fill(0)
+        receiveEncryptionKey?.fill(0)
+        sendEncryptionKey = null
+        receiveEncryptionKey = null
+        sendSequence = 0L
+        receiveSequence = 0L
         try { socket?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         socket = null
