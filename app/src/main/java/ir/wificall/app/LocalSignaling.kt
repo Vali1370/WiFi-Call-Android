@@ -25,6 +25,7 @@ class LocalSignaling(
     }
 
     private val executor = Executors.newCachedThreadPool()
+    private val sendExecutor = Executors.newSingleThreadExecutor()
     private val active = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var socket: Socket? = null
@@ -89,7 +90,7 @@ class LocalSignaling(
 
     fun send(message: String) {
         if (message.isBlank()) return
-        executor.execute {
+        sendExecutor.execute {
             try {
                 val output = writer ?: run {
                     onStatus("هنوز کانال پیام برقرار نشده است")
@@ -120,5 +121,6 @@ class LocalSignaling(
     fun dispose() {
         close()
         executor.shutdownNow()
+        sendExecutor.shutdownNow()
     }
 }
