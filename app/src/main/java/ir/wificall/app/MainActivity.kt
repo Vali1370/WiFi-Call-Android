@@ -125,15 +125,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
         findViewById<Button>(R.id.startCall).setOnClickListener { startCall() }
         findViewById<Button>(R.id.endCall).setOnClickListener {
-            callEngine?.endCall()
-            pendingOffer = null
-            pendingIceSignals.clear()
-            pendingCallStart = false
-            microphoneEnabled = true
-            cameraEnabled = true
-            findViewById<Button>(R.id.toggleMic).text = "قطع میکروفون"
-            findViewById<Button>(R.id.toggleCamera).text = "خاموش کردن دوربین"
-            status.text = "تماس پایان یافت"
+            if (signaling.isConnected) signaling.send("""{"type":"hangup"}""")
+            finishCurrentCall("تماس پایان یافت")
         }
         findViewById<Button>(R.id.toggleMic).setOnClickListener {
             microphoneEnabled = !microphoneEnabled
@@ -225,6 +218,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun finishCurrentCall(message: String) {
+        callEngine?.endCall()
+        pendingOffer = null
+        pendingIceSignals.clear()
+        pendingCallStart = false
+        microphoneEnabled = true
+        cameraEnabled = true
+        findViewById<Button>(R.id.toggleMic).text = "قطع میکروفون"
+        findViewById<Button>(R.id.toggleCamera).text = "خاموش کردن دوربین"
+        status.text = message
+    }
+
     private fun handleSignalingMessage(message: String) {
         val json = try { JSONObject(message) } catch (_: Exception) {
             status.text = "پیام آزمایشی دریافت شد: $message"
@@ -242,6 +247,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             "answer" -> callEngine?.acceptAnswer(json.optString("sdp"))
+            "hangup" -> finishCurrentCall("تماس توسط گوشی مقابل پایان یافت")
             "ice" -> {
                 val engine = callEngine
                 if (engine == null) pendingIceSignals.add(json)
