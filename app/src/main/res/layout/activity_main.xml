@@ -13,6 +13,11 @@
   <Button android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="دریافت مجوز دوربین و میکروفون" android:layout_marginTop="12dp"/>
   <Button android:id="@+id/startCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شروع تماس تصویری" android:layout_marginTop="8dp"/>
   <Button android:id="@+id/endCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="پایان تماس" android:layout_marginTop="8dp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+   <Button android:id="@+id/toggleMic" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="قطع میکروفون"/>
+   <Button android:id="@+id/toggleCamera" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:text="خاموش کردن دوربین"/>
+  </LinearLayout>
+  <Button android:id="@+id/switchCamera" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تعویض دوربین جلو / پشت" android:layout_marginTop="4dp"/>
   <EditText android:id="@+id/messageInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="پیام آزمایشی برای گوشی مقابل" android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="16dp"/>
   <Button android:id="@+id/sendMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال پیام از شبکه محلی" android:layout_marginTop="8dp"/>
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تماس رسانه‌ای از WebRTC و نامزدهای مستقیم شبکه محلی استفاده می‌کند؛ هیچ سرور ابری یا STUN عمومی تنظیم نشده است. برای تماس، هر دو گوشی باید به یک شبکه Wi‑Fi Direct متصل باشند." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="20dp" android:layout_marginBottom="24dp"/>
