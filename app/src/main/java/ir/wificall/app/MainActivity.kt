@@ -30,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private var receiverRegistered = false
     private var peers: List<WifiP2pDevice> = emptyList()
     private var hostMode = false
+    private var microphoneEnabled = true
+    private var cameraEnabled = true
     private var pendingCallStart = false
     private var pendingOffer: String? = null
     private val pendingIceSignals = mutableListOf<JSONObject>()
@@ -56,8 +58,7 @@ class MainActivity : AppCompatActivity() {
                     manager.requestConnectionInfo(activeChannel) { info ->
                         if (!info.groupFormed) {
                             signaling.close()
-                            callEngine?.close()
-                            callEngine = null
+                            callEngine?.endCall()
                             status.text = "اتصال Wi-Fi Direct برقرار نیست"
                             return@requestConnectionInfo
                         }
@@ -118,12 +119,28 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
         findViewById<Button>(R.id.startCall).setOnClickListener { startCall() }
         findViewById<Button>(R.id.endCall).setOnClickListener {
-            callEngine?.close()
-            callEngine = null
+            callEngine?.endCall()
             pendingOffer = null
             pendingIceSignals.clear()
             pendingCallStart = false
+            microphoneEnabled = true
+            cameraEnabled = true
+            findViewById<Button>(R.id.toggleMic).text = "قطع میکروفون"
+            findViewById<Button>(R.id.toggleCamera).text = "خاموش کردن دوربین"
             status.text = "تماس پایان یافت"
+        }
+        findViewById<Button>(R.id.toggleMic).setOnClickListener {
+            microphoneEnabled = !microphoneEnabled
+            callEngine?.setMicrophoneEnabled(microphoneEnabled)
+            (it as Button).text = if (microphoneEnabled) "قطع میکروفون" else "روشن کردن میکروفون"
+        }
+        findViewById<Button>(R.id.toggleCamera).setOnClickListener {
+            cameraEnabled = !cameraEnabled
+            callEngine?.setCameraEnabled(cameraEnabled)
+            (it as Button).text = if (cameraEnabled) "خاموش کردن دوربین" else "روشن کردن دوربین"
+        }
+        findViewById<Button>(R.id.switchCamera).setOnClickListener {
+            callEngine?.switchCamera() ?: run { status.text = "ابتدا تماس را شروع کنید" }
         }
         findViewById<Button>(R.id.sendMessage).setOnClickListener {
             val input = findViewById<EditText>(R.id.messageInput)
