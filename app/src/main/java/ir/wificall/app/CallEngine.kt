@@ -13,6 +13,7 @@ class CallEngine(
     private val onStatus: (String) -> Unit
 ) {
     private val egl = EglBase.create()
+    private val audioDeviceModule = JavaAudioDeviceModule.builder(context.applicationContext).createAudioDeviceModule()
     private val factory: PeerConnectionFactory
     private var peer: PeerConnection? = null
     private var remoteDescriptionReady = false
@@ -36,6 +37,7 @@ class CallEngine(
         val encoder = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
         val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
         factory = PeerConnectionFactory.builder()
+            .setAudioDeviceModule(audioDeviceModule)
             .setVideoEncoderFactory(encoder)
             .setVideoDecoderFactory(decoder)
             .createPeerConnectionFactory()
@@ -50,6 +52,8 @@ class CallEngine(
         remote.setMirror(false)
         local.setEnableHardwareScaler(true)
         remote.setEnableHardwareScaler(true)
+        local.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+        remote.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
     }
 
     fun startAsOfferer() {
@@ -148,7 +152,27 @@ class CallEngine(
             onStatus("دوربین سازگار پیدا نشد؛ منابع تماس آزاد شدند")
             return false
         }
-        capturer = enumerator.createCapturer(cameraName, null)
+        val cameraEvents = object : CameraVideoCapturer.CameraEventsHandler {
+            override fun onCameraError(errorDescription: String) {
+                onStatus("خطای دوربین: $errorDescription")
+            }
+            override fun onCameraDisconnected() {
+                onStatus("دوربین قطع شد؛ مجوز و وضعیت دوربین را بررسی کنید")
+            }
+            override fun onCameraFreezed(errorDescription: String) {
+                onStatus("تصویر دوربین متوقف شد: $errorDescription")
+            }
+            override fun onCameraOpening(cameraName: String) {
+                onStatus("در حال باز کردن دوربین: $cameraName")
+            }
+            override fun onFirstFrameAvailable() {
+                onStatus("دوربین فعال است و فریم تصویر تولید می‌کند")
+            }
+            override fun onCameraClosed() {
+                onStatus("دوربین بسته شد")
+            }
+        }
+        capturer = enumerator.createCapturer(cameraName, cameraEvents)
         val helper = SurfaceTextureHelper.create("WiFiCallCamera", egl.eglBaseContext)
         surfaceTextureHelper = helper
         capturer?.initialize(helper, appContext, videoSource!!.capturerObserver)
@@ -189,10 +213,16 @@ class CallEngine(
             override fun onDataChannel(channel: DataChannel) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
-                (receiver.track() as? VideoTrack)?.let { track -> remoteRenderer?.let { track.addSink(it) } }
+                (receiver.track() as? VideoTrack)?.let { track ->
+                    remoteRenderer?.let { track.addSink(it) }
+                    onStatus("ترک ویدئویی گوشی مقابل دریافت شد")
+                }
             }
             override fun onTrack(transceiver: RtpTransceiver) {
-                (transceiver.receiver.track() as? VideoTrack)?.let { track -> remoteRenderer?.let { track.addSink(it) } }
+                (transceiver.receiver.track() as? VideoTrack)?.let { track ->
+                    remoteRenderer?.let { track.addSink(it) }
+                    onStatus("ترک ویدئویی WebRTC دریافت شد")
+                }
             }
         }) ?: run {
             endCall()
@@ -260,6 +290,7 @@ class CallEngine(
         localRenderer = null
         remoteRenderer = null
         factory.dispose()
+        audioDeviceModule.release()
         egl.release()
     }
 }
