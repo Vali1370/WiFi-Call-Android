@@ -117,8 +117,8 @@ class MainActivity : AppCompatActivity() {
         )
         manager = getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
         channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
-        findViewById<Button>(R.id.host).setOnClickListener { hostMode = true; ensurePermissionsAndStart() }
-        findViewById<Button>(R.id.join).setOnClickListener { hostMode = false; ensurePermissionsAndStart() }
+        findViewById<Button>(R.id.host).setOnClickListener { signaling.close(); hostMode = true; ensurePermissionsAndStart() }
+        findViewById<Button>(R.id.join).setOnClickListener { signaling.close(); hostMode = false; ensurePermissionsAndStart() }
         findViewById<Button>(R.id.hotspotHost).setOnClickListener { startHotspotServer() }
         findViewById<Button>(R.id.hotspotConnect).setOnClickListener { connectViaHotspot() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
@@ -166,6 +166,7 @@ class MainActivity : AppCompatActivity() {
                 .mapNotNull { it.hostAddress }
                 .distinct()
         } catch (_: Exception) { emptyList() }
+        signaling.close()
         signaling.startServer(addresses)
         if (addresses.isEmpty()) {
             status.text = "سرور در حال آماده‌سازی است؛ هات‌اسپات را روشن کنید و نشانی IPv4 میزبان را در تنظیمات شبکه پیدا کنید."
@@ -178,10 +179,11 @@ class MainActivity : AppCompatActivity() {
             status.text = "نشانی IP گوشی میزبان را وارد کنید"
             return
         }
-        if (!address.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$"""))) {
+        if (!address.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$""")) || address.split(".").any { it.toIntOrNull() !in 0..255 }) {
             status.text = "نشانی باید به شکل IPv4 باشد؛ نمونه: 192.168.43.1"
             return
         }
+        signaling.close()
         status.text = "در حال اتصال به میزبان هات‌اسپات $address …"
         signaling.connect(address)
     }
@@ -193,7 +195,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!signalingConnectedHint()) {
-            status.text = "ابتدا هر دو گوشی را از طریق Wi-Fi Direct متصل کنید"
+            status.text = "ابتدا هر دو گوشی را از طریق Wi-Fi Direct یا هات‌اسپات به یک شبکه محلی متصل کنید"
             return
         }
         initializeCallEngine()
