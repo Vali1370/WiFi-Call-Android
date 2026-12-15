@@ -15,6 +15,8 @@ class CallEngine(
     private val egl = EglBase.create()
     private val factory: PeerConnectionFactory
     private var peer: PeerConnection? = null
+    private var remoteDescriptionReady = false
+    private val pendingIceCandidates = mutableListOf<IceCandidate>()
     private var capturer: CameraVideoCapturer? = null
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
@@ -53,9 +55,13 @@ class CallEngine(
         val connection = peer ?: return
         connection.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
-                connection.setLocalDescription(SimpleSdpObserver(), description)
-                onSignal("""{"type":"offer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
-                onStatus("درخواست تماس ارسال شد؛ منتظر پاسخ گوشی مقابل…")
+                connection.setLocalDescription(object : SimpleSdpObserver() {
+                    override fun onSetSuccess() {
+                        onSignal("""{"type":"offer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
+                        onStatus("درخواست تماس ارسال شد؛ منتظر پاسخ گوشی مقابل…")
+                    }
+                    override fun onSetFailure(error: String) { onStatus("ثبت پیشنهاد تماس ناموفق بود: $error") }
+                }, description)
             }
             override fun onCreateFailure(error: String) { onStatus("ساخت پیشنهاد تماس ناموفق بود: $error") }
         }, MediaConstraints())
@@ -66,11 +72,17 @@ class CallEngine(
         val connection = peer ?: return
         connection.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
+                remoteDescriptionReady = true
+                flushPendingIce()
                 connection.createAnswer(object : SimpleSdpObserver() {
                     override fun onCreateSuccess(description: SessionDescription) {
-                        connection.setLocalDescription(SimpleSdpObserver(), description)
-                        onSignal("""{"type":"answer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
-                        onStatus("پاسخ تماس ارسال شد؛ در حال برقراری رسانه…")
+                        connection.setLocalDescription(object : SimpleSdpObserver() {
+                            override fun onSetSuccess() {
+                                onSignal("""{"type":"answer","sdp":${JSONObjectEscaper.quote(description.description)}}""")
+                                onStatus("پاسخ تماس ارسال شد؛ در حال برقراری رسانه…")
+                            }
+                            override fun onSetFailure(error: String) { onStatus("ثبت پاسخ تماس ناموفق بود: $error") }
+                        }, description)
                     }
                     override fun onCreateFailure(error: String) { onStatus("ساخت پاسخ تماس ناموفق بود: $error") }
                 }, MediaConstraints())
@@ -81,13 +93,26 @@ class CallEngine(
 
     fun acceptAnswer(sdp: String) {
         peer?.setRemoteDescription(object : SimpleSdpObserver() {
-            override fun onSetSuccess() { onStatus("پاسخ دریافت شد؛ در حال اتصال صوت و تصویر…") }
+            override fun onSetSuccess() {
+                remoteDescriptionReady = true
+                flushPendingIce()
+                onStatus("پاسخ دریافت شد؛ در حال اتصال صوت و تصویر…")
+            }
             override fun onSetFailure(error: String) { onStatus("ثبت پاسخ تماس ناموفق بود: $error") }
         }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
     }
 
+    @Synchronized
     fun addRemoteCandidate(mid: String?, lineIndex: Int, candidate: String) {
-        peer?.addIceCandidate(IceCandidate(mid, lineIndex, candidate))
+        val ice = IceCandidate(mid, lineIndex, candidate)
+        if (remoteDescriptionReady) peer?.addIceCandidate(ice) else pendingIceCandidates.add(ice)
+    }
+
+    @Synchronized
+    private fun flushPendingIce() {
+        val connection = peer ?: return
+        pendingIceCandidates.forEach { connection.addIceCandidate(it) }
+        pendingIceCandidates.clear()
     }
 
     private fun ensurePeer(): Boolean {
@@ -170,6 +195,8 @@ class CallEngine(
         peer?.close()
         peer?.dispose()
         peer = null
+        remoteDescriptionReady = false
+        pendingIceCandidates.clear()
         localRenderer?.release()
         remoteRenderer?.release()
         factory.dispose()
