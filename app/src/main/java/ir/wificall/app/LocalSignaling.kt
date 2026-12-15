@@ -32,7 +32,7 @@ class LocalSignaling(
     @Volatile private var writer: BufferedWriter? = null
     val isConnected: Boolean get() = writer != null
 
-    fun startServer() {
+    fun startServer(localAddresses: List<String> = emptyList()) {
         if (!active.compareAndSet(false, true)) return
         executor.execute {
             try {
@@ -40,7 +40,11 @@ class LocalSignaling(
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(PORT))
                 serverSocket = server
-                onStatus("کانال محلی آماده است؛ منتظر گوشی دوم روی درگاه " + PORT)
+                onStatus(
+                    if (localAddresses.isNotEmpty())
+                        "سرور تماس آماده است. گوشی دوم به همین هات‌اسپات وصل شود و این نشانی را وارد کند: " + localAddresses.joinToString() + ":" + PORT
+                    else "کانال محلی آماده است؛ منتظر گوشی دوم روی درگاه " + PORT
+                )
                 val client = server.accept()
                 socket = client
                 prepareConnection(client)

@@ -20,6 +20,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import org.webrtc.SurfaceViewRenderer
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Collections
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -116,6 +119,8 @@ class MainActivity : AppCompatActivity() {
         channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
         findViewById<Button>(R.id.host).setOnClickListener { hostMode = true; ensurePermissionsAndStart() }
         findViewById<Button>(R.id.join).setOnClickListener { hostMode = false; ensurePermissionsAndStart() }
+        findViewById<Button>(R.id.hotspotHost).setOnClickListener { startHotspotServer() }
+        findViewById<Button>(R.id.hotspotConnect).setOnClickListener { connectViaHotspot() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
         findViewById<Button>(R.id.startCall).setOnClickListener { startCall() }
         findViewById<Button>(R.id.endCall).setOnClickListener {
@@ -150,6 +155,35 @@ class MainActivity : AppCompatActivity() {
                 input.text.clear()
             }
         }
+    }
+
+    private fun startHotspotServer() {
+        val addresses = try {
+            Collections.list(NetworkInterface.getNetworkInterfaces())
+                .flatMap { network -> Collections.list(network.inetAddresses) }
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress && it.hostAddress != null }
+                .mapNotNull { it.hostAddress }
+                .distinct()
+        } catch (_: Exception) { emptyList() }
+        signaling.startServer(addresses)
+        if (addresses.isEmpty()) {
+            status.text = "سرور در حال آماده‌سازی است؛ هات‌اسپات را روشن کنید و نشانی IPv4 میزبان را در تنظیمات شبکه پیدا کنید."
+        }
+    }
+
+    private fun connectViaHotspot() {
+        val address = findViewById<EditText>(R.id.hotspotAddress).text.toString().trim()
+        if (address.isBlank()) {
+            status.text = "نشانی IP گوشی میزبان را وارد کنید"
+            return
+        }
+        if (!address.matches(Regex("""^(\\d{1,3}\\.){3}\\d{1,3}$"""))) {
+            status.text = "نشانی باید به شکل IPv4 باشد؛ نمونه: 192.168.43.1"
+            return
+        }
+        status.text = "در حال اتصال به میزبان هات‌اسپات $address …"
+        signaling.connect(address)
     }
 
     private fun startCall() {
