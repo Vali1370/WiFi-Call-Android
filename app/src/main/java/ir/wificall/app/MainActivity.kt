@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private var hostMode = false
     private var pendingCallStart = false
     private var pendingOffer: String? = null
+    private val pendingIceSignals = mutableListOf<JSONObject>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -120,6 +121,7 @@ class MainActivity : AppCompatActivity() {
             callEngine?.close()
             callEngine = null
             pendingOffer = null
+            pendingIceSignals.clear()
             pendingCallStart = false
             status.text = "تماس پایان یافت"
         }
@@ -158,7 +160,13 @@ class MainActivity : AppCompatActivity() {
             this,
             onSignal = { payload -> signaling.send(payload) },
             onStatus = { message -> runOnUiThread { status.text = message } }
-        ).also { it.attachRenderers(local, remote) }
+        ).also { engine ->
+            engine.attachRenderers(local, remote)
+            pendingIceSignals.toList().forEach { ice ->
+                engine.addRemoteCandidate(ice.optString("mid").ifBlank { null }, ice.optInt("line"), ice.optString("candidate"))
+            }
+            pendingIceSignals.clear()
+        }
     }
 
     private fun handleSignalingMessage(message: String) {
@@ -178,11 +186,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             "answer" -> callEngine?.acceptAnswer(json.optString("sdp"))
-            "ice" -> callEngine?.addRemoteCandidate(
-                json.optString("mid"),
-                json.optInt("line"),
-                json.optString("candidate")
-            )
+            "ice" -> {
+                val engine = callEngine
+                if (engine == null) pendingIceSignals.add(json)
+                else engine.addRemoteCandidate(
+                    json.optString("mid").ifBlank { null },
+                    json.optInt("line"),
+                    json.optString("candidate")
+                )
+            }
             else -> status.text = "پیام محلی دریافت شد: " + json.optString("text", message)
         }
     }
@@ -271,6 +283,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         callEngine?.close()
         callEngine = null
+        pendingIceSignals.clear()
         signaling.dispose()
         if (receiverRegistered) { unregisterReceiver(receiver); receiverRegistered = false }
         super.onDestroy()
