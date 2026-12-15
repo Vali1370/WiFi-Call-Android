@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#0B2538" android:fillViewport="true">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp" android:gravity="center_horizontal">
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس وای‌فای" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:layout_marginTop="42dp"/>
-  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس مستقیم؛ بدون اینترنت" android:textColor="#A9C6D5" android:textSize="15sp" android:layout_marginTop="8dp"/>
-  <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="وضعیت: آماده اتصال" android:textColor="#64CCC5" android:textSize="16sp" android:gravity="center" android:padding="20dp" android:layout_marginTop="36dp" android:background="#17394D"/>
-  <Button android:id="@+id/host" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ایجاد شبکه محلی (میزبان)" android:layout_marginTop="24dp"/>
-  <Button android:id="@+id/join" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="جست‌وجو و اتصال به گوشی دیگر" android:layout_marginTop="12dp"/>
-  <EditText android:id="@+id/messageInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="پیام آزمایشی برای گوشی مقابل" android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="20dp"/>
-  <Button android:id="@+id/sendMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال پیام از شبکه محلی" android:layout_marginTop="8dp"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp" android:gravity="center_horizontal">
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس وای‌فای" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:layout_marginTop="24dp"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس مستقیم؛ بدون اینترنت" android:textColor="#A9C6D5" android:textSize="15sp" android:layout_marginTop="6dp"/>
+  <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="وضعیت: آماده اتصال" android:textColor="#64CCC5" android:textSize="16sp" android:gravity="center" android:padding="16dp" android:layout_marginTop="20dp" android:background="#17394D"/>
+  <Button android:id="@+id/host" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ایجاد شبکه محلی (میزبان)" android:layout_marginTop="16dp"/>
+  <Button android:id="@+id/join" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="جست‌وجو و اتصال به گوشی دیگر" android:layout_marginTop="8dp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="16dp">
+   <org.webrtc.SurfaceViewRenderer android:id="@+id/remoteVideo" android:layout_width="0dp" android:layout_height="180dp" android:layout_weight="1" android:background="#142E40"/>
+   <org.webrtc.SurfaceViewRenderer android:id="@+id/localVideo" android:layout_width="0dp" android:layout_height="180dp" android:layout_weight="1" android:layout_marginStart="8dp" android:background="#203D50"/>
+  </LinearLayout>
   <Button android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="دریافت مجوز دوربین و میکروفون" android:layout_marginTop="12dp"/>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="مرحله فعلی: Wi-Fi Direct و کانال پیام TCP دوطرفه روی شبکه محلی. پیام‌ها فعلاً رمزنگاری نشده‌اند؛ تماس زنده صوتی و تصویری در مرحله WebRTC اضافه می‌شود." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="24dp"/>
+  <Button android:id="@+id/startCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شروع تماس تصویری" android:layout_marginTop="8dp"/>
+  <Button android:id="@+id/endCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="پایان تماس" android:layout_marginTop="8dp"/>
+  <EditText android:id="@+id/messageInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="پیام آزمایشی برای گوشی مقابل" android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="16dp"/>
+  <Button android:id="@+id/sendMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال پیام از شبکه محلی" android:layout_marginTop="8dp"/>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تماس رسانه‌ای از WebRTC و نامزدهای مستقیم شبکه محلی استفاده می‌کند؛ هیچ سرور ابری یا STUN عمومی تنظیم نشده است. برای تماس، هر دو گوشی باید به یک شبکه Wi‑Fi Direct متصل باشند." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="20dp" android:layout_marginBottom="24dp"/>
  </LinearLayout>
 </ScrollView>
