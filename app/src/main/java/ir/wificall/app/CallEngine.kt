@@ -78,7 +78,6 @@ class CallEngine(
             override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
                 onStatus("وضوح تصویر دریافتی: ${videoWidth}×${videoHeight}")
             }
-            override fun onFrameDropped() {}
         })
         local.setMirror(true)
         remote.setMirror(false)
