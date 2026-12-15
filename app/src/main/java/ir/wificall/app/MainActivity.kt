@@ -113,12 +113,13 @@ class MainActivity : AppCompatActivity() {
         signaling = LocalSignaling(
             onStatus = { message -> runOnUiThread { status.text = message } },
             onMessage = { message -> runOnUiThread { handleSignalingMessage(message) } },
-            onConnected = { runOnUiThread { status.text = "شبکه محلی برقرار شد؛ برای شروع تماس مجوز دوربین و میکروفون را بدهید" } }
+            onConnected = { runOnUiThread { status.text = "اتصال امن برقرار شد؛ برای شروع تماس مجوز دوربین و میکروفون را بدهید" } },
+            pairingCode = { findViewById<EditText>(R.id.pairingCode).text.toString().trim() }
         )
         manager = getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
         channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
-        findViewById<Button>(R.id.host).setOnClickListener { signaling.close(); hostMode = true; ensurePermissionsAndStart() }
-        findViewById<Button>(R.id.join).setOnClickListener { signaling.close(); hostMode = false; ensurePermissionsAndStart() }
+        findViewById<Button>(R.id.host).setOnClickListener { if (validPairingCode()) { signaling.close(); hostMode = true; ensurePermissionsAndStart() } }
+        findViewById<Button>(R.id.join).setOnClickListener { if (validPairingCode()) { signaling.close(); hostMode = false; ensurePermissionsAndStart() } }
         findViewById<Button>(R.id.hotspotHost).setOnClickListener { startHotspotServer() }
         findViewById<Button>(R.id.hotspotConnect).setOnClickListener { connectViaHotspot() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
@@ -158,6 +159,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startHotspotServer() {
+        if (!validPairingCode()) return
         val addresses = try {
             Collections.list(NetworkInterface.getNetworkInterfaces())
                 .flatMap { network -> Collections.list(network.inetAddresses) }
@@ -174,6 +176,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun connectViaHotspot() {
+        if (!validPairingCode()) return
         val address = findViewById<EditText>(R.id.hotspotAddress).text.toString().trim()
         if (address.isBlank()) {
             status.text = "نشانی IP گوشی میزبان را وارد کنید"
@@ -252,7 +255,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun validPairingCode(): Boolean {
+        val code = findViewById<EditText>(R.id.pairingCode).text.toString().trim()
+        if (!code.matches(Regex("[0-9]{6}"))) {
+            status.text = "یک کد جفت‌سازی شش‌رقمی وارد کنید؛ در هر دو گوشی باید یکسان باشد"
+            return false
+        }
+        return true
+    }
+
     private fun ensurePermissionsAndStart() {
+        if (!validPairingCode()) return
         val missing = requiredP2pPermissions().filterNot(::has)
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray()) else startP2p()
     }
