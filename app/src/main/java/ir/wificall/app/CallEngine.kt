@@ -79,12 +79,22 @@ class CallEngine(
                 onStatus("وضوح تصویر دریافتی: ${videoWidth}×${videoHeight}")
             }
         })
+        // Keep remote video as the base surface and local preview as media overlay.
+        remote.setZOrderMediaOverlay(false)
+        local.setZOrderMediaOverlay(true)
+        remote.visibility = android.view.View.VISIBLE
+        local.visibility = android.view.View.VISIBLE
         local.setMirror(true)
         remote.setMirror(false)
         local.setEnableHardwareScaler(true)
         remote.setEnableHardwareScaler(true)
         local.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         remote.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+        remote.requestLayout()
+        local.requestLayout()
+        remote.post {
+            onStatus("نمایشگر تصویر مقابل آماده است: ${remote.width}×${remote.height}")
+        }
     }
 
     fun startAsOfferer() {
