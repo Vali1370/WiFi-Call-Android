@@ -30,7 +30,7 @@ class LocalSignaling(
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: BufferedWriter? = null
-    val isConnected: Boolean get() = writer != null
+    val isConnected: Boolean get() = active.get() && socket?.let { it.isConnected && !it.isClosed } == true && writer != null
 
     fun startServer(localAddresses: List<String> = emptyList()) {
         if (!active.compareAndSet(false, true)) return
@@ -94,12 +94,14 @@ class LocalSignaling(
 
     fun send(message: String) {
         if (message.isBlank()) return
+        val output = writer ?: run {
+            onStatus("هنوز کانال پیام برقرار نشده است")
+            return
+        }
+        val sendingSocket = socket
         sendExecutor.execute {
             try {
-                val output = writer ?: run {
-                    onStatus("هنوز کانال پیام برقرار نشده است")
-                    return@execute
-                }
+                if (!active.get() || sendingSocket == null || socket !== sendingSocket || writer !== output || sendingSocket.isClosed) return@execute
                 synchronized(output) {
                     output.write(message.replace("\n", " ").replace("\r", " "))
                     output.newLine()
