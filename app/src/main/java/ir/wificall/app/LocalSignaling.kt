@@ -48,11 +48,14 @@ class LocalSignaling(
     private var sendSequence = 0L
     private var receiveSequence = 0L
     @Volatile private var authenticated = false
+    @Volatile private var serverRole = false
+    val isCallInitiator: Boolean get() = serverRole
     val isConnected: Boolean get() = active.get() && authenticated &&
         socket?.let { it.isConnected && !it.isClosed } == true && writer != null
 
     fun startServer(localAddresses: List<String> = emptyList()) {
         if (!active.compareAndSet(false, true)) return
+        serverRole = true
         executor.execute {
             try {
                 val server = ServerSocket()
@@ -76,6 +79,7 @@ class LocalSignaling(
 
     fun connect(hostAddress: String) {
         if (!active.compareAndSet(false, true)) return
+        serverRole = false
         executor.execute {
             try {
                 val client = Socket()
