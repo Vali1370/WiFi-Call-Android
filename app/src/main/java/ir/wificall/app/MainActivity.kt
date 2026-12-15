@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
     private fun hasP2pPermission() = if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.NEARBY_WIFI_DEVICES) else has(Manifest.permission.ACCESS_FINE_LOCATION)
 
     override fun onDestroy() {
-        signaling.close()
+        signaling.dispose()
         if (receiverRegistered) { unregisterReceiver(receiver); receiverRegistered = false }
         super.onDestroy()
     }
