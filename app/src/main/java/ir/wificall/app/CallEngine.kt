@@ -41,8 +41,21 @@ class CallEngine(
     }
     private val remoteFrameSink = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
-            remoteRenderer?.onFrame(frame)
-            if (remoteFrameSeen.compareAndSet(false, true)) onStatus("فریم ویدئویی گوشی مقابل به Renderer تحویل شد؛ منتظر رندر روی صفحه…")
+            val renderer = remoteRenderer
+            renderer?.onFrame(frame)
+            if (remoteFrameSeen.compareAndSet(false, true)) {
+                val frameWidth = frame.buffer.width
+                val frameHeight = frame.buffer.height
+                val rotation = frame.rotation
+                renderer?.post {
+                    val surfaceValid = renderer.holder.surface?.isValid == true
+                    onStatus(
+                        "اولین فریم دریافتی: ${frameWidth}×${frameHeight}، چرخش: ${rotation}°؛ " +
+                            "نمایشگر: ${renderer.width}×${renderer.height}، " +
+                            "قابل‌مشاهده: ${renderer.isShown}، سطح تصویر آماده: ${surfaceValid}"
+                    )
+                } ?: onStatus("اولین فریم گوشی مقابل دریافت شد، اما Renderer هنوز متصل نیست")
+            }
         }
     }
     private val appContext = context.applicationContext
