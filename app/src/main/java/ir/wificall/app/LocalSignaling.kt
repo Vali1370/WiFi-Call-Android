@@ -112,4 +112,10 @@ class LocalSignaling(
         serverSocket = null
         writer = null
     }
+
+    /** Permanently release worker threads when the owning Activity is destroyed. */
+    fun dispose() {
+        close()
+        executor.shutdownNow()
+    }
 }
