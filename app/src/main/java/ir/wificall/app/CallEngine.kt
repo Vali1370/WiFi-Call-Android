@@ -3,6 +3,7 @@ package ir.wificall.app
 import android.content.Context
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Offline WebRTC media engine. ICE servers are intentionally empty: peers exchange
@@ -29,6 +30,21 @@ class CallEngine(
     private var localAudioTrack: AudioTrack? = null
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
+    private val localFrameSeen = AtomicBoolean(false)
+    private val remoteFrameSeen = AtomicBoolean(false)
+    private var remoteVideoTrack: VideoTrack? = null
+    private val localFrameSink = object : VideoSink {
+        override fun onFrame(frame: VideoFrame) {
+            localRenderer?.onFrame(frame)
+            if (localFrameSeen.compareAndSet(false, true)) onStatus("فریم واقعی دوربین به نمایشگر محلی رسید")
+        }
+    }
+    private val remoteFrameSink = object : VideoSink {
+        override fun onFrame(frame: VideoFrame) {
+            remoteRenderer?.onFrame(frame)
+            if (remoteFrameSeen.compareAndSet(false, true)) onStatus("اولین فریم تصویر گوشی مقابل دریافت و نمایش داده شد")
+        }
+    }
     private val appContext = context.applicationContext
 
     init {
@@ -140,6 +156,9 @@ class CallEngine(
 
     private fun ensurePeer(): Boolean {
         if (peer != null) return true
+        localFrameSeen.set(false)
+        remoteFrameSeen.set(false)
+        remoteVideoTrack = null
         val audioConstraints = MediaConstraints()
         audioSource = factory.createAudioSource(audioConstraints)
         localAudioTrack = factory.createAudioTrack("wificall_audio", audioSource)
@@ -185,7 +204,7 @@ class CallEngine(
             return false
         }
         localVideoTrack = factory.createVideoTrack("wificall_video", videoSource)
-        localRenderer?.let { localVideoTrack?.addSink(it) }
+        localVideoTrack?.addSink(localFrameSink)
 
         // No public STUN/TURN server: this app is designed for a direct local Wi-Fi network.
         val config = PeerConnection.RTCConfiguration(emptyList())
@@ -214,16 +233,10 @@ class CallEngine(
             override fun onDataChannel(channel: DataChannel) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
-                (receiver.track() as? VideoTrack)?.let { track ->
-                    remoteRenderer?.let { track.addSink(it) }
-                    onStatus("ترک ویدئویی گوشی مقابل دریافت شد")
-                }
+                (receiver.track() as? VideoTrack)?.let { attachRemoteVideoTrack(it) }
             }
             override fun onTrack(transceiver: RtpTransceiver) {
-                (transceiver.receiver.track() as? VideoTrack)?.let { track ->
-                    remoteRenderer?.let { track.addSink(it) }
-                    onStatus("ترک ویدئویی WebRTC دریافت شد")
-                }
+                (transceiver.receiver.track() as? VideoTrack)?.let { attachRemoteVideoTrack(it) }
             }
         }) ?: run {
             endCall()
@@ -233,6 +246,15 @@ class CallEngine(
         peer?.addTrack(localAudioTrack, listOf("wificall_stream"))
         peer?.addTrack(localVideoTrack, listOf("wificall_stream"))
         return true
+    }
+
+    @Synchronized
+    private fun attachRemoteVideoTrack(track: VideoTrack) {
+        if (remoteVideoTrack === track) return
+        remoteVideoTrack?.removeSink(remoteFrameSink)
+        remoteVideoTrack = track
+        track.addSink(remoteFrameSink)
+        onStatus("ترک ویدئویی گوشی مقابل دریافت شد؛ منتظر فریم تصویر…")
     }
 
     fun setMicrophoneEnabled(enabled: Boolean) {
@@ -267,8 +289,11 @@ class CallEngine(
         capturer = null
         surfaceTextureHelper?.dispose()
         surfaceTextureHelper = null
+        localVideoTrack?.removeSink(localFrameSink)
         localVideoTrack?.dispose()
         localVideoTrack = null
+        remoteVideoTrack?.removeSink(remoteFrameSink)
+        remoteVideoTrack = null
         localAudioTrack?.dispose()
         localAudioTrack = null
         videoSource?.dispose()
