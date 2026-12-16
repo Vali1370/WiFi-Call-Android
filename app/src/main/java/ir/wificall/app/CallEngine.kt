@@ -103,8 +103,8 @@ class CallEngine(
         local.visibility = android.view.View.VISIBLE
         local.setMirror(true)
         remote.setMirror(false)
-        local.setEnableHardwareScaler(true)
-        remote.setEnableHardwareScaler(true)
+        local.setEnableHardwareScaler(false)
+        remote.setEnableHardwareScaler(false)
         local.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         remote.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         remote.requestLayout()
