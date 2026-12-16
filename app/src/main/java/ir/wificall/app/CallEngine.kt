@@ -3,6 +3,7 @@ package ir.wificall.app
 import android.content.Context
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Offline WebRTC media engine. ICE servers are intentionally empty: peers exchange
@@ -34,6 +35,8 @@ class CallEngine(
     @Volatile private var localIceCandidateCount = 0
     @Volatile private var remoteIceCandidateCount = 0
     private var remoteVideoTrack: VideoTrack? = null
+    private val localGlProbeReported = AtomicBoolean(false)
+    private val remoteGlProbeReported = AtomicBoolean(false)
     private val appContext = context.applicationContext
 
     init {
@@ -54,7 +57,7 @@ class CallEngine(
         remoteRenderer = remote
         local.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
             override fun onFirstFrameRendered() {
-                onStatus("تصویر دوربین خودتان واقعاً روی صفحه رندر شد")
+                onStatus("فریم دوربین به ورودی Renderer رسید؛ تأیید نهایی GL در انتظار است")
             }
             override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
                 onStatus("وضوح تصویر محلی: ${videoWidth}×${videoHeight}")
@@ -62,12 +65,41 @@ class CallEngine(
         })
         remote.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
             override fun onFirstFrameRendered() {
-                onStatus("تصویر گوشی مقابل واقعاً روی صفحه رندر شد")
+                onStatus("فریم گوشی مقابل به ورودی Renderer رسید؛ تأیید نهایی GL در انتظار است")
             }
             override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
                 onStatus("وضوح تصویر دریافتی: ${videoWidth}×${videoHeight}")
             }
         })
+
+        // SurfaceEglRenderer's first-frame event is raised when a frame enters
+        // onFrame(), before the GL draw. These one-shot probes capture a tiny
+        // bitmap from EglRenderer after its draw/swap path to distinguish the
+        // incoming-frame event from a functioning GL render pipeline.
+        local.addFrameListener({ bitmap ->
+            if (localGlProbeReported.compareAndSet(false, true)) {
+                val detail = bitmap?.let { frame ->
+                    val result = "${frame.width}×${frame.height}"
+                    frame.recycle()
+                    result
+                } ?: "تصویر خروجی ساخته نشد"
+                onStatus("تأیید GL تصویر محلی: $detail")
+            } else {
+                bitmap?.recycle()
+            }
+        }, 0.10f)
+        remote.addFrameListener({ bitmap ->
+            if (remoteGlProbeReported.compareAndSet(false, true)) {
+                val detail = bitmap?.let { frame ->
+                    val result = "${frame.width}×${frame.height}"
+                    frame.recycle()
+                    result
+                } ?: "تصویر خروجی ساخته نشد"
+                onStatus("تأیید GL تصویر گوشی مقابل: $detail")
+            } else {
+                bitmap?.recycle()
+            }
+        }, 0.10f)
         // Keep remote video as the base surface and local preview as media overlay.
         remote.visibility = android.view.View.VISIBLE
         local.visibility = android.view.View.VISIBLE
