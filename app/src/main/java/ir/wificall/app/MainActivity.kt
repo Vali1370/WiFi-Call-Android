@@ -18,6 +18,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var signaling: LocalSignaling
     private var callEngine: CallEngine? = null
+    private var localVideoRenderer: TextureViewRenderer? = null
+    private var remoteVideoRenderer: TextureViewRenderer? = null
     private var microphoneEnabled = true
     private var cameraEnabled = true
     private var pendingCallStart = false
@@ -150,8 +152,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun initializeCallEngine() {
         if (callEngine != null) return
-        val local = findViewById<TextureViewRenderer>(R.id.localVideo)
-        val remote = findViewById<TextureViewRenderer>(R.id.remoteVideo)
+        // Create EGL-backed TextureViews only when media permissions are granted
+        // and a call is actually being prepared. Inflating EGL renderers during
+        // Activity startup can terminate the app on devices with driver quirks.
+        val videoContainer = findViewById<android.widget.LinearLayout>(R.id.videoContainer)
+        if (localVideoRenderer == null || remoteVideoRenderer == null) {
+            val remote = TextureViewRenderer(this).apply {
+                setBackgroundColor(android.graphics.Color.rgb(20, 46, 64))
+                contentDescription = "تصویر گوشی مقابل"
+            }
+            val local = TextureViewRenderer(this).apply {
+                setBackgroundColor(android.graphics.Color.rgb(32, 61, 80))
+                contentDescription = "پیش‌نمایش دوربین"
+            }
+            val params = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            videoContainer.addView(remote, params)
+            val localParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = (8 * resources.displayMetrics.density).toInt()
+            }
+            videoContainer.addView(local, localParams)
+            remoteVideoRenderer = remote
+            localVideoRenderer = local
+        }
+        val local = localVideoRenderer ?: return
+        val remote = remoteVideoRenderer ?: return
         callEngine = CallEngine(
             this,
             onSignal = { payload -> signaling.send(payload) },
