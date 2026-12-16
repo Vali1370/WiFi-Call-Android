@@ -94,6 +94,7 @@ jobs:
           - This repository is a modified version; changes include application identity, build configuration, and subsequent WiFi Call customizations.
           EOF
 
+          chmod +x gradlew
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "Replace call engine with Meshenger GPL-3.0-or-later foundation"
