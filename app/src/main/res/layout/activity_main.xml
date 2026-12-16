@@ -39,9 +39,9 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تماس رسانه‌ای از WebRTC و نامزدهای مستقیم شبکه محلی استفاده می‌کند؛ هیچ سرور ابری یا STUN عمومی تنظیم نشده است. برای تماس، هر دو گوشی باید از طریق Wi-Fi Direct یا هات‌اسپات در یک شبکه محلی باشند." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="20dp" android:layout_marginBottom="24dp"/>
         </LinearLayout>
     </ScrollView>
-    <!-- Video surfaces are outside ScrollView to avoid SurfaceView scroll/composition issues. -->
+    <!-- TextureView renderers stay in the normal view hierarchy to avoid separate SurfaceView composition issues. -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="180dp" android:orientation="horizontal" android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingBottom="8dp" android:background="#0B2538">
-        <org.webrtc.SurfaceViewRenderer android:id="@+id/remoteVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#142E40" android:keepScreenOn="true"/>
+        <org.webrtc.TextureViewRenderer android:id="@+id/remoteVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#142E40" android:keepScreenOn="true"/>
         <org.webrtc.SurfaceViewRenderer android:id="@+id/localVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:background="#203D50" android:keepScreenOn="true"/>
     </LinearLayout>
 </LinearLayout>
