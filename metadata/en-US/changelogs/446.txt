@@ -1,0 +1,2 @@
+* add Occitan translation by Quentin PAGÈS
+* improved Spanish translations by Javi Molina

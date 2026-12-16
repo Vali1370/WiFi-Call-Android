@@ -1,50 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#0B2538">
-    <ScrollView
+    android:fitsSystemWindows="true"
+    tools:context=".MainActivity">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toTopOf="parent"
+        android:background="?android:windowBackground"
+        >
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            >
+
+            <TextView
+                android:id="@+id/toolbar_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textSize="@dimen/title_text_size"
+                android:visibility="gone" />
+
+        </androidx.appcompat.widget.Toolbar>
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/TabLayout"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toBottomOf="@+id/appbar"
+        app:layout_constraintBottom_toTopOf="@+id/container"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:tabTextAppearance="@style/CustomTabTextStyle"
+        app:tabMaxWidth="0dp"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="@null"
+        app:tabSelectedTextColor="?attr/tabSelectedTextColor"
+        app:tabTextColor="?attr/tabTextColor"
+        app:tabMode="fixed" />
+
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp"
-            android:gravity="center_horizontal">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس وای‌فای" android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:layout_marginTop="24dp"/>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تماس مستقیم؛ بدون اینترنت" android:textColor="#A9C6D5" android:textSize="15sp" android:layout_marginTop="6dp"/>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="کد امنیتی مشترک: یک عدد شش‌رقمی در هر دو گوشی وارد کنید." android:textColor="#A9C6D5" android:textSize="13sp" android:layout_marginTop="14dp" android:gravity="center"/>
-            <EditText android:id="@+id/pairingCode" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="کد جفت‌سازی شش‌رقمی" android:inputType="numberPassword" android:maxLength="6" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="4dp"/>
-            <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="وضعیت: آماده اتصال" android:textColor="#64CCC5" android:textSize="16sp" android:gravity="center" android:padding="16dp" android:layout_marginTop="20dp" android:background="#17394D"/>
-            <Button android:id="@+id/host" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="۱. اجرای سرور روی این گوشی" android:layout_marginTop="16dp"/>
-            <Button android:id="@+id/join" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="۲. اتصال به سرور گوشی دیگر" android:layout_marginTop="8dp"/>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="روش دوم: هات‌اسپات گوشی میزبان را از تنظیمات اندروید روشن کنید؛ سپس سرور را اجرا کنید. گوشی دوم به همان هات‌اسپات وصل شود و IP میزبان را وارد کند. اینترنت لازم نیست." android:textColor="#A9C6D5" android:textSize="13sp" android:layout_marginTop="18dp" android:gravity="center"/>
-            <EditText android:id="@+id/hotspotAddress" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="IP گوشی میزبان؛ مثال 192.168.43.1" android:inputType="text" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="6dp"/>
-            <Button android:id="@+id/permissions" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="دریافت مجوز دوربین و میکروفون" android:layout_marginTop="12dp"/>
-            <Button android:id="@+id/startCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="شروع تماس تصویری" android:layout_marginTop="8dp"/>
-            <Button android:id="@+id/endCall" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="پایان تماس" android:layout_marginTop="8dp"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
-                <Button android:id="@+id/toggleMic" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="قطع میکروفون"/>
-                <Button android:id="@+id/toggleCamera" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:text="خاموش کردن دوربین"/>
-            </LinearLayout>
-            <Button android:id="@+id/switchCamera" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تعویض دوربین جلو / پشت" android:layout_marginTop="4dp"/>
-            <EditText android:id="@+id/messageInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="پیام آزمایشی برای گوشی مقابل" android:inputType="textCapSentences|textMultiLine" android:maxLines="3" android:textColor="#FFFFFF" android:textColorHint="#A9C6D5" android:layout_marginTop="16dp"/>
-            <Button android:id="@+id/sendMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ارسال پیام از شبکه محلی" android:layout_marginTop="8dp"/>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تماس رسانه‌ای از WebRTC و نامزدهای مستقیم شبکه محلی استفاده می‌کند؛ هیچ سرور ابری یا STUN عمومی تنظیم نشده است. برای تماس، هر دو گوشی باید از طریق هات‌اسپات یا شبکه Wi-Fi در یک شبکه محلی باشند." android:textColor="#A9C6D5" android:textSize="13sp" android:gravity="center" android:layout_marginTop="20dp" android:layout_marginBottom="24dp"/>
-        </LinearLayout>
-    </ScrollView>
-    <!-- EGL-backed video renderers are created lazily after the user starts media setup. -->
-    <LinearLayout
-        android:id="@+id/videoContainer"
-        android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:orientation="horizontal"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="8dp"
-        android:background="#0B2538" />
-</LinearLayout>
+        app:layout_constraintTop_toBottomOf="@+id/TabLayout"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>
