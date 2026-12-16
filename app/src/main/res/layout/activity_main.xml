@@ -41,7 +41,7 @@
     </ScrollView>
     <!-- TextureView renderers stay in the normal view hierarchy to avoid separate SurfaceView composition issues. -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="180dp" android:orientation="horizontal" android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingBottom="8dp" android:background="#0B2538">
-        <org.webrtc.TextureViewRenderer android:id="@+id/remoteVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#142E40" android:keepScreenOn="true"/>
+        <ir.wificall.app.TextureViewRenderer android:id="@+id/remoteVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#142E40" android:keepScreenOn="true"/>
         <org.webrtc.SurfaceViewRenderer android:id="@+id/localVideo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="8dp" android:background="#203D50" android:keepScreenOn="true"/>
     </LinearLayout>
 </LinearLayout>
