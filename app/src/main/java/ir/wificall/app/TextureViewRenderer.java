@@ -20,7 +20,6 @@ import org.webrtc.VideoFrame;
 import org.webrtc.VideoSink;
 
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /**
  * WebRTC renderer backed by TextureView rather than SurfaceView.
@@ -182,13 +181,16 @@ public final class TextureViewRenderer extends TextureView
         if (initialized) {
             CountDownLatch latch = new CountDownLatch(1);
             eglRenderer.releaseEglSurface(latch::countDown);
-            try {
-                if (!latch.await(2, TimeUnit.SECONDS)) {
-                    Log.w(TAG, "Timed out waiting for EGL surface release");
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    latch.await();
+                    break;
+                } catch (InterruptedException error) {
+                    interrupted = true;
                 }
-            } catch (InterruptedException error) {
-                Thread.currentThread().interrupt();
             }
+            if (interrupted) Thread.currentThread().interrupt();
         }
         return true;
     }
