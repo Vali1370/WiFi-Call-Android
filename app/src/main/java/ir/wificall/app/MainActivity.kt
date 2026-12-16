@@ -19,7 +19,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import org.webrtc.SurfaceViewRenderer
+import org.webrtc.TextureViewRenderer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -219,8 +219,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun initializeCallEngine() {
         if (callEngine != null) return
-        val local = findViewById<SurfaceViewRenderer>(R.id.localVideo)
-        val remote = findViewById<SurfaceViewRenderer>(R.id.remoteVideo)
+        val local = findViewById<TextureViewRenderer>(R.id.localVideo)
+        val remote = findViewById<TextureViewRenderer>(R.id.remoteVideo)
         callEngine = CallEngine(
             this,
             onSignal = { payload -> signaling.send(payload) },
