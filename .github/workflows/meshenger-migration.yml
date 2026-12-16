@@ -1,0 +1,124 @@
+name: Migrate WiFi Call to Meshenger WebRTC core
+
+on:
+  push:
+    branches: [ meshenger-migration ]
+
+permissions:
+  contents: write
+
+jobs:
+  migrate-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: meshenger-migration
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Import upstream Meshenger source
+        run: |
+          git clone --depth 1 --branch master https://github.com/meshenger-app/meshenger-android.git /tmp/meshenger
+          rsync -a --delete --exclude='.git' --exclude='.github' /tmp/meshenger/ ./
+
+      - name: Rebrand package and preserve attribution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          s = s.replace("applicationId 'app.meshenger'", "applicationId 'ir.wificall.app'")
+          s = s.replace("applicationId 'd.d.meshenger'", "applicationId 'ir.wificall.app.fdroid'")
+          s = s.replace("versionCode 449", "versionCode 3")
+          s = s.replace('versionName "4.4.9"', 'versionName "0.2.0"')
+          p.write_text(s)
+
+          p = Path("app/src/main/res/values/strings.xml")
+          s = p.read_text().replace(
+              '<string name="app_name" translatable="false">Meshenger</string>',
+              '<string name="app_name">WiFi Call</string>'
+          )
+          p.write_text(s)
+
+          p = Path("app/src/main/res/values-fa/strings.xml")
+          s = p.read_text()
+          if '<string name="app_name">' in s:
+              s = re.sub(r'<string name="app_name"[^>]*>.*?</string>',
+                         '<string name="app_name">تماس وای‌فای</string>', s, count=1)
+          else:
+              s = s.replace('<resources>', '<resources>\n    <string name="app_name">تماس وای‌فای</string>', 1)
+          p.write_text(s)
+          PY
+
+          cat > README.md <<'EOF'
+          # WiFi Call (based on Meshenger)
+
+          تماس صوتی و تصویری مستقیم بین گوشی‌های اندرویدی در شبکه محلی Wi-Fi یا هات‌اسپات؛ بدون حساب کاربری و بدون نیاز به اینترنت یا سرور ابری.
+
+          ## پایه فنی و اعتباردهی
+          این نسخه بر پایه پروژه متن‌باز Meshenger Android ساخته شده است:
+          https://github.com/meshenger-app/meshenger-android
+          کد اصلی Meshenger تحت مجوز GNU GPL-3.0-or-later منتشر شده است. فایل LICENSE متن کامل مجوز را نگه می‌دارد.
+          این مخزن یک نسخه تغییریافته است؛ نام، بسته برنامه و برخی بخش‌های رابط کاربری/ساخت تغییر داده می‌شوند.
+          حق‌نشر و اعتبار توسعه‌دهندگان اصلی محفوظ است.
+
+          ## هدف این نسخه
+          - تماس صوتی و تصویری همتا‌به‌همتا در شبکه محلی
+          - کارکرد بدون اینترنت و بدون سرور ابری
+          - رابط فارسی
+          - ساخت APK آزمایشی از طریق GitHub Actions
+
+          ## محدودیت شبکه
+          تماس مستقیم به دسترسی‌پذیری IP دو دستگاه در همان شبکه بستگی دارد. جداسازی کلاینت‌ها (AP/client isolation) یا فایروال روتر می‌تواند تماس را مسدود کند.
+
+          ## مجوز
+          GNU GPL version 3 or later. See LICENSE.
+          EOF
+
+          cat > UPSTREAM.md <<'EOF'
+          # Upstream attribution
+
+          This project incorporates and modifies source code from:
+          - Project: Meshenger Android
+          - Upstream: https://github.com/meshenger-app/meshenger-android
+          - License: GNU GPL-3.0-or-later
+          - Upstream copyright and license notices are retained in source files.
+          - This repository is a modified version; changes include application identity, build configuration, and subsequent WiFi Call customizations.
+          EOF
+
+          git add -A
+          git commit -m "Replace call engine with Meshenger GPL-3.0-or-later foundation"
+          git push origin meshenger-migration
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-34" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build WiFi Call APK
+        run: ./gradlew assembleGoogleDebug --no-daemon --console=plain --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: wifi-call-meshenger-migration-debug
+          path: app/build/outputs/apk/google/debug/app-google-debug.apk
+          if-no-files-found: error
