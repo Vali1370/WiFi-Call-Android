@@ -1,10 +1,6 @@
 package ir.wificall.app
 
 import android.Manifest
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Button
@@ -14,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Collections
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -54,7 +53,6 @@ class MainActivity : AppCompatActivity() {
             onConnected = { runOnUiThread { status.text = "اتصال امن برقرار شد؛ برای شروع تماس مجوز دوربین و میکروفون را بدهید" } },
             pairingCode = { findViewById<EditText>(R.id.pairingCode).text.toString().trim() }
         )
-        channel = manager.initialize(this, mainLooper) { status.text = "ارتباط Wi-Fi Direct قطع شد؛ دوباره تلاش کنید" }
         findViewById<Button>(R.id.host).setOnClickListener { startHotspotServer() }
         findViewById<Button>(R.id.join).setOnClickListener { connectViaHotspot() }
         findViewById<Button>(R.id.permissions).setOnClickListener { requestCallPermissions() }
@@ -89,8 +87,16 @@ class MainActivity : AppCompatActivity() {
     private fun startHotspotServer() {
         if (!validPairingCode()) return
         signaling.close()
-        status.text = "در حال راه‌اندازی سرور محلی روی Wi-Fi…"
-        signaling.startServer()
+        val addresses = try {
+            Collections.list(NetworkInterface.getNetworkInterfaces())
+                .flatMap { network -> Collections.list(network.inetAddresses) }
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress && it.isSiteLocalAddress }
+                .mapNotNull { it.hostAddress }
+                .distinct()
+        } catch (_: Exception) { emptyList() }
+        status.text = if (addresses.isEmpty()) "سرور در حال آماده‌سازی است؛ IP گوشی را از تنظیمات Wi-Fi پیدا کنید." else "در حال راه‌اندازی سرور؛ IP این گوشی: ${addresses.joinToString()}"
+        signaling.startServer(addresses)
     }
 
     private fun connectViaHotspot() {
