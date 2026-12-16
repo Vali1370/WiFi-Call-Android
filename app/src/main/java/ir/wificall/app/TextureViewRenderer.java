@@ -6,6 +6,7 @@
 package ir.wificall.app;
 
 import android.content.Context;
+import android.graphics.Point;
 import android.graphics.SurfaceTexture;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -33,8 +34,9 @@ public final class TextureViewRenderer extends TextureView
     private final EglRenderer eglRenderer;
     private volatile RendererCommon.RendererEvents rendererEvents;
     private volatile boolean initialized;
-    private int frameWidth;
-    private int frameHeight;
+    private volatile int frameWidth;
+    private volatile int frameHeight;
+    private final RendererCommon.VideoLayoutMeasure videoLayoutMeasure = new RendererCommon.VideoLayoutMeasure();
     private int frameRotation;
     private boolean firstFrameReported;
 
@@ -95,7 +97,14 @@ public final class TextureViewRenderer extends TextureView
     }
 
     public void setScalingType(RendererCommon.ScalingType scalingType) {
-        post(this::updateLayoutAspectRatio);
+        videoLayoutMeasure.setScalingType(scalingType);
+        requestLayout();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        Point size = videoLayoutMeasure.measure(widthMeasureSpec, heightMeasureSpec, frameWidth, frameHeight);
+        setMeasuredDimension(size.x, size.y);
     }
 
     /** TextureView is GPU-scaled in the draw pass; retained for API parity. */
@@ -148,7 +157,11 @@ public final class TextureViewRenderer extends TextureView
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (changed) updateLayoutAspectRatio();
+        int width = right - left;
+        int height = bottom - top;
+        if (initialized && width > 0 && height > 0) {
+            eglRenderer.setLayoutAspectRatio((float) width / (float) height);
+        }
     }
 
     @Override
