@@ -30,8 +30,8 @@ class CallEngine(
     private var audioSource: AudioSource? = null
     private var localVideoTrack: VideoTrack? = null
     private var localAudioTrack: AudioTrack? = null
-    private var localRenderer: SurfaceViewRenderer? = null
-    private var remoteRenderer: SurfaceViewRenderer? = null
+    private var localRenderer: TextureViewRenderer? = null
+    private var remoteRenderer: TextureViewRenderer? = null
     @Volatile private var localIceCandidateCount = 0
     @Volatile private var remoteIceCandidateCount = 0
     private var remoteVideoTrack: VideoTrack? = null
@@ -52,7 +52,7 @@ class CallEngine(
             .createPeerConnectionFactory()
     }
 
-    fun attachRenderers(local: SurfaceViewRenderer, remote: SurfaceViewRenderer) {
+    fun attachRenderers(local: TextureViewRenderer, remote: TextureViewRenderer) {
         localRenderer = local
         remoteRenderer = remote
         local.init(egl.eglBaseContext, object : RendererCommon.RendererEvents {
