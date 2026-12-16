@@ -19,7 +19,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import org.webrtc.TextureViewRenderer
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
