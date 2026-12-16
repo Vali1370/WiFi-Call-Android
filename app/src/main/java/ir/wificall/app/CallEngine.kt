@@ -3,7 +3,6 @@ package ir.wificall.app
 import android.content.Context
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Offline WebRTC media engine. ICE servers are intentionally empty: peers exchange
@@ -32,36 +31,9 @@ class CallEngine(
     private var localAudioTrack: AudioTrack? = null
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
-    private val localFrameSeen = AtomicBoolean(false)
-    private val remoteFrameSeen = AtomicBoolean(false)
     @Volatile private var localIceCandidateCount = 0
     @Volatile private var remoteIceCandidateCount = 0
     private var remoteVideoTrack: VideoTrack? = null
-    private val localFrameSink = object : VideoSink {
-        override fun onFrame(frame: VideoFrame) {
-            localRenderer?.onFrame(frame)
-            if (localFrameSeen.compareAndSet(false, true)) onStatus("فریم دوربین به Renderer محلی تحویل شد؛ منتظر رندر روی صفحه…")
-        }
-    }
-    private val remoteFrameSink = object : VideoSink {
-        override fun onFrame(frame: VideoFrame) {
-            val renderer = remoteRenderer
-            renderer?.onFrame(frame)
-            if (remoteFrameSeen.compareAndSet(false, true)) {
-                val frameWidth = frame.buffer.width
-                val frameHeight = frame.buffer.height
-                val rotation = frame.rotation
-                renderer?.post {
-                    val surfaceValid = renderer.holder.surface?.isValid == true
-                    onStatus(
-                        "اولین فریم دریافتی: ${frameWidth}×${frameHeight}، چرخش: ${rotation}°؛ " +
-                            "نمایشگر: ${renderer.width}×${renderer.height}، " +
-                            "قابل‌مشاهده: ${renderer.isShown}، سطح تصویر آماده: ${surfaceValid}"
-                    )
-                } ?: onStatus("اولین فریم گوشی مقابل دریافت شد، اما Renderer هنوز متصل نیست")
-            }
-        }
-    }
     private val appContext = context.applicationContext
 
     init {
@@ -97,8 +69,6 @@ class CallEngine(
             }
         })
         // Keep remote video as the base surface and local preview as media overlay.
-        remote.setZOrderMediaOverlay(false)
-        local.setZOrderMediaOverlay(true)
         remote.visibility = android.view.View.VISIBLE
         local.visibility = android.view.View.VISIBLE
         local.setMirror(true)
@@ -227,8 +197,6 @@ class CallEngine(
 
     private fun ensurePeer(): Boolean {
         if (peer != null) return true
-        localFrameSeen.set(false)
-        remoteFrameSeen.set(false)
         localIceCandidateCount = 0
         remoteIceCandidateCount = 0
         remoteVideoTrack = null
@@ -277,7 +245,7 @@ class CallEngine(
             return false
         }
         localVideoTrack = factory.createVideoTrack("wificall_video", videoSource)
-        localVideoTrack?.addSink(localFrameSink)
+        localRenderer?.let { renderer -> localVideoTrack?.addSink(renderer) }
 
         // No public STUN/TURN server: this app is designed for a direct local Wi-Fi network.
         val config = PeerConnection.RTCConfiguration(emptyList())
@@ -338,10 +306,17 @@ class CallEngine(
     @Synchronized
     private fun attachRemoteVideoTrack(track: VideoTrack) {
         if (remoteVideoTrack === track) return
-        remoteVideoTrack?.removeSink(remoteFrameSink)
+        remoteVideoTrack?.let { previous -> remoteRenderer?.let(previous::removeSink) }
         remoteVideoTrack = track
-        track.addSink(remoteFrameSink)
-        onStatus("ترک ویدئویی گوشی مقابل دریافت شد؛ منتظر فریم تصویر…")
+        val renderer = remoteRenderer
+        if (renderer == null) {
+            onStatus("ترک ویدئویی دریافت شد، اما نمایشگر مقصد متصل نیست")
+            return
+        }
+        // Attach the WebRTC track directly to the renderer, matching the VideoSink
+        // path used by mature Android WebRTC clients.
+        track.addSink(renderer)
+        onStatus("ترک ویدئویی گوشی مقابل مستقیماً به نمایشگر متصل شد؛ منتظر رندر واقعی…")
     }
 
     fun setMicrophoneEnabled(enabled: Boolean) {
@@ -376,10 +351,10 @@ class CallEngine(
         capturer = null
         surfaceTextureHelper?.dispose()
         surfaceTextureHelper = null
-        localVideoTrack?.removeSink(localFrameSink)
+        localVideoTrack?.let { track -> localRenderer?.let(track::removeSink) }
         localVideoTrack?.dispose()
         localVideoTrack = null
-        remoteVideoTrack?.removeSink(remoteFrameSink)
+        remoteVideoTrack?.let { track -> remoteRenderer?.let(track::removeSink) }
         remoteVideoTrack = null
         localAudioTrack?.dispose()
         localAudioTrack = null
