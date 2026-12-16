@@ -36,6 +36,7 @@ public final class TextureViewRenderer extends TextureView
     private int frameWidth;
     private int frameHeight;
     private int frameRotation;
+    private boolean firstFrameReported;
 
     public TextureViewRenderer(Context context) {
         super(context);
@@ -64,6 +65,7 @@ public final class TextureViewRenderer extends TextureView
         frameWidth = 0;
         frameHeight = 0;
         frameRotation = 0;
+        firstFrameReported = false;
         eglRenderer.init(sharedContext, EglBase.CONFIG_PLAIN, new GlRectDrawer());
         initialized = true;
         SurfaceTexture surface = getSurfaceTexture();
@@ -108,6 +110,11 @@ public final class TextureViewRenderer extends TextureView
     @Override
     public void onFrame(VideoFrame frame) {
         if (!initialized) return;
+        if (!firstFrameReported) {
+            firstFrameReported = true;
+            RendererCommon.RendererEvents events = rendererEvents;
+            if (events != null) events.onFirstFrameRendered();
+        }
         int rotation = frame.getRotation();
         int width = (rotation % 180 == 0)
                 ? frame.getBuffer().getWidth() : frame.getBuffer().getHeight();
