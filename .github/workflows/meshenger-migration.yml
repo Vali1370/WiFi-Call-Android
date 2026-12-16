@@ -122,3 +122,5 @@ jobs:
           name: wifi-call-meshenger-migration-debug
           path: app/build/outputs/apk/google/debug/app-google-debug.apk
           if-no-files-found: error
+
+# Trigger migration after registering workflow on the default branch.
