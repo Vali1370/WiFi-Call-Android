@@ -6,12 +6,27 @@ plugins {
 android {
     namespace = "ir.wificall.app"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "ir.wificall.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
+    }
+
+    // Explicitly enable both legacy v1 and modern v2 APK signatures.
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {
