@@ -94,6 +94,7 @@ jobs:
           - This repository is a modified version; changes include application identity, build configuration, and subsequent WiFi Call customizations.
           EOF
 
+          python3 .github/scripts/apply_icon.py
           chmod +x gradlew
           git add -A
           if ! git diff --cached --quiet; then
